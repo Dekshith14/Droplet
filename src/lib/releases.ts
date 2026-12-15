@@ -1,0 +1,91 @@
+export type ReleasePlatform = "Android" | "Web" | "Backend";
+
+export interface ReleaseChange {
+  type: "Added" | "Improved" | "Fixed";
+  text: string;
+}
+
+export interface ReleaseEntry {
+  version: string;
+  date: string;
+  title: string;
+  summary: string;
+  platforms: ReleasePlatform[];
+  apkUrl?: string;
+  apkSize?: string;
+  changes: ReleaseChange[];
+}
+
+/**
+ * Update this URL whenever you host a new APK (e.g., GitHub Releases, Supabase Storage, or /downloads/droplet.apk).
+ */
+export const LATEST_ANDROID_APK_URL = "/downloads/droplet-latest.apk";
+
+/**
+ * Single source of truth for Droplet releases and updates.
+ * Add new releases at the top of this array.
+ */
+export const RELEASES: ReleaseEntry[] = [
+  {
+    version: "v1.3.0",
+    date: "Dec 15, 2026",
+    title: "Full parity, AI entry analysis & new Cobalt Blue identity",
+    summary:
+      "Major release introducing the official sleeping droplet brand identity, structured AI entry parsing, Drafts & Review wizard, and full parity across Android and Web.",
+    platforms: ["Android", "Web", "Backend"],
+    apkUrl: LATEST_ANDROID_APK_URL,
+    apkSize: "Universal APK",
+    changes: [
+      { type: "Added", text: "Official Droplet logo, launcher icon, splash screen, and Cobalt Blue & Aqua theme across Web and Android." },
+      { type: "Added", text: "Dedicated Entry Detail view with AI-parsed What I did bullets, Impact, Behaviours Detected (%), Next Steps, and date backdating." },
+      { type: "Added", text: "Anything tough? challenges & blockers tracking with AI-suggested chips and custom blocker input." },
+      { type: "Added", text: "Prepare a Draft wizard supporting 1:1 with manager, Self-assessment, Weekly update, Sprint update, and Custom prompts with editable sections and Saved Drafts." },
+      { type: "Added", text: "Multi-week Progress Reports (4-week and 8-week rollups) and structured Weekly Recaps with metric tiles, copy, share, and TXT export." },
+      { type: "Added", text: "Timeline keyword search, category filters, Today badge, and custom date presets." },
+      { type: "Added", text: "For today daily action suggestions modal and post-entry confirmation state on Home." },
+      { type: "Improved", text: "Patterns now includes timeframe presets, stale-analysis refresh banner, delete history, Signals info tooltip, and clickable View links back to entries." },
+      { type: "Improved", text: "Full Settings parity on Android: Target lifecycle status, Behaviour rubrics & advanced levels, Team creation, multilingual Preferences, AI usage meter, and Help tab." },
+      { type: "Fixed", text: "Android edge-to-edge status bar contrast, dark system icons, and floating tab bar overlap with the 3-button navigation bar." },
+    ],
+  },
+  {
+    version: "v1.2.0",
+    date: "May 4, 2026",
+    title: "Mobile voice capture & native Expo app",
+    summary:
+      "Launched the native Android companion app with voice recording, Groq Whisper transcription, and Supabase sync.",
+    platforms: ["Android", "Backend"],
+    changes: [
+      { type: "Added", text: "Native voice recording via expo-av with automatic Whisper transcription." },
+      { type: "Added", text: "Streak calculation and recent entries feed synced with Supabase." },
+      { type: "Added", text: "Radar and Bar behaviour map charts rendered natively with react-native-svg." },
+    ],
+  },
+  {
+    version: "v1.1.0",
+    date: "Apr 27, 2026",
+    title: "Targets, custom behaviours & team workspaces",
+    summary:
+      "Added structured goals, customizable behaviour frameworks, and team workspace foundations.",
+    platforms: ["Web", "Backend"],
+    changes: [
+      { type: "Added", text: "Targets management supporting Annual Goals, OKRs, Rocks, KPIs, Projects, and Skills." },
+      { type: "Added", text: "Custom behaviour definitions with Expected, Leading, Excelling, and anti-pattern levels." },
+      { type: "Added", text: "Multilingual input/output language preferences and weekly recap reminder schedules." },
+    ],
+  },
+  {
+    version: "v1.0.0",
+    date: "Apr 19, 2026",
+    title: "Droplet initial launch",
+    summary:
+      "First release of Droplet — capture daily work wins effortlessly and turn them into review-ready evidence.",
+    platforms: ["Web", "Backend"],
+    changes: [
+      { type: "Added", text: "Daily win logging with categories (Leadership, Delivery, Collaboration, Learning, Other)." },
+      { type: "Added", text: "Chronological Timeline and AI-generated Behaviours Analysis." },
+    ],
+  },
+];
+
+export const LATEST_RELEASE = RELEASES[0];

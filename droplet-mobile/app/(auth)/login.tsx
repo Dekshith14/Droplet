@@ -1,0 +1,162 @@
+import { useState, useEffect } from "react";
+import {
+  View,
+  Text,
+  TextInput,
+  Pressable,
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
+  ActivityIndicator,
+} from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { Link, useRouter } from "expo-router";
+import { supabase } from "@/integrations/supabase/client";
+import { useAuth } from "@/lib/auth";
+import Toast from "react-native-toast-message";
+import { Eye, EyeOff } from "lucide-react-native";
+import { BrandLogo, CARD_SHADOW } from "@/components/ui";
+
+export default function LoginScreen() {
+  const router = useRouter();
+  const { user } = useAuth();
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [show, setShow] = useState(false);
+  const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    if (user) router.replace("/(tabs)");
+  }, [user, router]);
+
+  async function onSubmit() {
+    if (!email.trim() || !password) return;
+    setLoading(true);
+    const { error } = await supabase.auth.signInWithPassword({
+      email: email.trim(),
+      password,
+    });
+    setLoading(false);
+    if (error) {
+      Toast.show({ type: "error", text1: error.message });
+      return;
+    }
+    Toast.show({ type: "success", text1: "Signed in" });
+    router.replace("/(tabs)");
+  }
+
+  return (
+    <SafeAreaView className="flex-1 bg-background" edges={["top", "bottom"]}>
+      <KeyboardAvoidingView
+        className="flex-1"
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
+      >
+        <ScrollView
+          contentContainerStyle={{
+            flexGrow: 1,
+            alignItems: "center",
+            justifyContent: "center",
+            paddingHorizontal: 24,
+            paddingVertical: 32,
+          }}
+          keyboardShouldPersistTaps="handled"
+        >
+          {/* Logo / Wordmark */}
+          <View className="mb-8 items-center">
+            <View className="h-16 w-16 items-center justify-center rounded-2xl border border-border bg-card shadow-sm">
+              <BrandLogo size={46} />
+            </View>
+            <Text className="mt-3 text-[26px] font-serif text-foreground">
+              Droplet
+            </Text>
+          </View>
+
+          <View
+            style={CARD_SHADOW}
+            className="w-full max-w-sm rounded-3xl border border-border bg-card p-6"
+          >
+            <Text className="text-[22px] font-serif text-foreground">
+              Sign in
+            </Text>
+            <Text className="mt-1 text-[13px] text-muted-foreground">
+              Pick up where you left off.
+            </Text>
+
+            <View className="mt-6 gap-4">
+              <View>
+                <Text className="mb-1.5 text-[13px] font-medium text-foreground">
+                  Email
+                </Text>
+                <TextInput
+                  className="h-12 rounded-xl border border-border bg-background px-4 text-[15px] text-foreground"
+                  value={email}
+                  onChangeText={setEmail}
+                  keyboardType="email-address"
+                  autoCapitalize="none"
+                  autoComplete="email"
+                  placeholder="you@example.com"
+                  placeholderTextColor="#8a837b"
+                />
+              </View>
+
+              <View>
+                <Text className="mb-1.5 text-[13px] font-medium text-foreground">
+                  Password
+                </Text>
+                <View className="flex-row items-center rounded-xl border border-border bg-background">
+                  <TextInput
+                    className="h-12 flex-1 px-4 text-[15px] text-foreground"
+                    value={password}
+                    onChangeText={setPassword}
+                    secureTextEntry={!show}
+                    autoComplete="current-password"
+                    placeholder="Enter password"
+                    placeholderTextColor="#8a837b"
+                  />
+                  <Pressable
+                    onPress={() => setShow((s) => !s)}
+                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                    accessibilityLabel={show ? "Hide password" : "Show password"}
+                    className="px-3.5"
+                  >
+                    {show ? (
+                      <EyeOff size={18} color="#6b655e" />
+                    ) : (
+                      <Eye size={18} color="#6b655e" />
+                    )}
+                  </Pressable>
+                </View>
+              </View>
+
+              <Pressable
+                onPress={onSubmit}
+                disabled={loading || !email.trim() || !password}
+                className="mt-1 h-12 items-center justify-center rounded-xl bg-primary active:opacity-85 disabled:opacity-45"
+              >
+                {loading ? (
+                  <ActivityIndicator color="#ffffff" />
+                ) : (
+                  <Text className="text-[15px] font-semibold text-white">
+                    Log in
+                  </Text>
+                )}
+              </Pressable>
+            </View>
+          </View>
+
+          <View className="mt-6 flex-row items-center gap-1.5">
+            <Text className="text-[13px] text-muted-foreground">
+              New to Droplet?
+            </Text>
+            <Link
+              href="/(auth)/signup"
+              className="text-[13px] font-semibold text-primary"
+            >
+              Create an account
+            </Link>
+          </View>
+        </ScrollView>
+      </KeyboardAvoidingView>
+    </SafeAreaView>
+  );
+}

@@ -1,0 +1,245 @@
+// @ts-nocheck
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+};
+
+const DEFAULT_BEHAVIOURS = [
+  "Ownership",
+  "Collaboration",
+  "Communication",
+  "Customer Focus",
+  "Continuous Improvement",
+];
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
+
+  try {
+    const body = await req.json();
+    const {
+      mode = "analysis",
+      start_date,
+      end_date,
+      categories,
+      content,
+      draft_type,
+      custom_prompt,
+      output_language = "English",
+    } = body;
+
+    const authHeader = req.headers.get("Authorization");
+    if (!authHeader) return json({ error: "Unauthorized" }, 401);
+
+    const supabase = createClient(
+      Deno.env.get("SUPABASE_URL")!,
+      Deno.env.get("SUPABASE_ANON_KEY")!,
+      { global: { headers: { Authorization: authHeader } } }
+    );
+
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) return json({ error: "Unauthorized" }, 401);
+
+    const GROQ_API_KEY = Deno.env.get("GROQ_API_KEY");
+    if (!GROQ_API_KEY) {
+      return json({ error: "AI service not configured. Set GROQ_API_KEY as a Supabase secret." }, 500);
+    }
+
+    const handle = user.email?.split("@")[0] ?? "the user";
+
+    // Helper to call Groq JSON API
+    async function callGroq(systemPrompt: string, userPrompt: string) {
+      const aiRes = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${GROQ_API_KEY}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          model: "llama-3.3-70b-versatile",
+          messages: [
+            { role: "system", content: systemPrompt },
+            { role: "user", content: userPrompt },
+          ],
+          response_format: { type: "json_object" },
+          temperature: 0.4,
+          max_tokens: 4096,
+        }),
+      });
+      if (!aiRes.ok) {
+        if (aiRes.status === 429) throw new Error("Rate limit exceeded. Please try again in a moment.");
+        const t = await aiRes.text();
+        console.error("Groq AI error:", aiRes.status, t);
+        throw new Error("AI service error. Please try again.");
+      }
+      const aiData = await aiRes.json();
+      let raw = aiData.choices?.[0]?.message?.content || "{}";
+      raw = raw.replace(/^```json\s*/i, "").replace(/^```\s*/i, "").replace(/```\s*$/i, "").trim();
+      JSON.parse(raw); // validate JSON
+      return raw;
+    }
+
+    // 1. Parse single entry into structured sections
+    if (mode === "parse_entry") {
+      if (!content || !content.trim()) return json({ error: "Missing entry content." }, 400);
+      const raw = await callGroq(
+        `You are a career coach structuring a daily work win entry. Respond ONLY with valid JSON. Write in ${output_language}.`,
+        `Entry:\n"""${content}"""\n\nReturn JSON:\n{\n  "summary": ["1-4 concise bullet points summarizing what was done"],\n  "impact": "1-2 sentences describing measurable or practical impact",\n  "behaviours_detected": [{ "name": "<one of ${DEFAULT_BEHAVIOURS.join(", ")}>", "confidence": 60-98 }],\n  "suggested_challenges": ["0-3 optional plausible blockers/friction points inferred from the entry"],\n  "next_steps": ["2-3 concrete follow-up actions"]\n}`
+      );
+      return json({ parsed: JSON.parse(raw) });
+    }
+
+    // 2. Suggest 3 daily actions based on recent entries
+    if (mode === "daily_actions") {
+      const { data: recent } = await supabase
+        .from("entries")
+        .select("entry_date, content, category")
+        .eq("user_id", user.id)
+        .order("entry_date", { ascending: false })
+        .limit(10);
+      const lines = (recent || []).map((e: any) => `[${e.entry_date}] (${e.category}) ${e.content}`).join("\n");
+      const raw = await callGroq(
+        `You are a practical career coach. Respond ONLY with valid JSON. Write in ${output_language}.`,
+        `Recent entries:\n${lines || "(none yet)"}\n\nSuggest 3 concise, concrete actions the user could work on today.\nReturn JSON:\n{ "actions": [{ "title": "short action title", "reason": "1 sentence why based on recent entries" }] }`
+      );
+      return json(JSON.parse(raw));
+    }
+
+    // Fetch entries for range-based modes
+    let query = supabase
+      .from("entries")
+      .select("*")
+      .eq("user_id", user.id)
+      .gte("entry_date", start_date)
+      .lte("entry_date", end_date)
+      .order("entry_date", { ascending: true });
+    if (categories && categories.length > 0) query = query.in("category", categories);
+
+    const { data: entries, error } = await query;
+    if (error) throw error;
+    if (!entries || entries.length === 0) {
+      return json({ error: "No entries found in the selected range." }, 400);
+    }
+
+    const entryLines = entries
+      .map((e: any) => `[id:${e.id}] [${e.entry_date}] (${e.category}) ${e.content}`)
+      .join("\n");
+
+    // 3. Weekly recap or multi-week progress report
+    if (mode === "weekly_recap" || mode === "multi_week") {
+      const periodLabel = mode === "multi_week" ? "multi-week progress report" : "weekly recap";
+      const raw = await callGroq(
+        `You are a career coach writing a crisp ${periodLabel}. Respond ONLY with valid JSON. Write in ${output_language}.`,
+        `Date range: ${start_date} to ${end_date}\nTotal entries: ${entries.length}\n\nENTRIES:\n${entryLines}\n\nReturn JSON:\n{\n  "narrative": "2-3 concise paragraphs summarizing accomplishments and momentum",\n  "metrics": { "wins": number, "goals_hit": number, "entries": ${entries.length}, "tasks": number },\n  "wins": ["3-6 key wins from entries"],\n  "challenges": ["0-4 blockers or challenges mentioned"],\n  "behaviour_highlights": [{ "behaviour": "<name>", "summary": "1 sentence evidence" }],\n  "focus_areas": ["2-4 focus areas for the next period"],\n  "date_range": { "start": "${start_date}", "end": "${end_date}" }\n}`
+      );
+      const { data: review, error: insertErr } = await supabase
+        .from("reviews")
+        .insert({
+          user_id: user.id,
+          generated_text: raw,
+          date_range_start: start_date,
+          date_range_end: end_date,
+          categories_filter: categories || [],
+        })
+        .select()
+        .single();
+      if (insertErr) throw insertErr;
+      return json({ review });
+    }
+
+    // 4. Drafts / Review wizard
+    if (mode === "draft") {
+      const typeLabels: Record<string, string> = {
+        one_on_one: "1:1 with manager",
+        self_assessment: "Self-assessment",
+        weekly_update: "Weekly update",
+        sprint_update: "Sprint update",
+        custom: "Custom review draft",
+      };
+      const label = typeLabels[draft_type] || "Review draft";
+      const extra = custom_prompt ? `\nUser questions/instructions: ${custom_prompt}\n` : "";
+      const raw = await callGroq(
+        `You are a career coach preparing a ${label}. Respond ONLY with valid JSON. Write in ${output_language}.`,
+        `Date range: ${start_date} to ${end_date}\nTotal entries: ${entries.length}${extra}\nENTRIES:\n${entryLines}\n\nReturn JSON:\n{\n  "draft_type": "${draft_type || "custom"}",\n  "title": "${label}",\n  "date_range": { "start": "${start_date}", "end": "${end_date}" },\n  "sections": [\n    { "id": "sec-1", "title": "Wins & progress", "content": "bulleted or paragraph text grounded in the entries" },\n    { "id": "sec-2", "title": "Challenges & blockers", "content": "..." },\n    { "id": "sec-3", "title": "What I need from you", "content": "..." },\n    { "id": "sec-4", "title": "Discussion points", "content": "..." }\n  ]\n}`
+      );
+      const { data: review, error: insertErr } = await supabase
+        .from("reviews")
+        .insert({
+          user_id: user.id,
+          generated_text: raw,
+          date_range_start: start_date,
+          date_range_end: end_date,
+          categories_filter: categories || [],
+        })
+        .select()
+        .single();
+      if (insertErr) throw insertErr;
+      return json({ review });
+    }
+
+    // 5. Default: Behaviours analysis
+    const userPrompt = `User handle: ${handle}
+Date range: ${start_date} to ${end_date}
+Total entries: ${entries.length}
+
+ENTRIES:
+${entryLines}
+
+Analyse these entries against these behaviours: ${DEFAULT_BEHAVIOURS.join(", ")}.
+
+Respond with ONLY valid JSON matching this exact shape (no markdown, no prose outside JSON). Write in ${output_language}:
+{
+  "narrative": "3-4 paragraph performance narrative in third person referring to the user as '${handle}'. Highlight strengths shown in entries and growth opportunities.",
+  "scores": { "Ownership": 0-5, "Collaboration": 0-5, "Communication": 0-5, "Customer Focus": 0-5, "Continuous Improvement": 0-5 },
+  "evidence": [
+    { "behaviour": "<one of the 5>", "examples": [ { "content": "<paraphrased entry, 1 sentence>", "entry_date": "YYYY-MM-DD", "entry_id": "<exact uuid from [id:...]>" } ] }
+  ],
+  "opportunities": [
+    { "behaviour": "<one of the 5>", "reason": "<one sentence why this is a growth area>", "actions": ["<3 concrete actions>"] }
+  ],
+  "questions": [
+    { "behaviour": "<one of the 5>", "items": ["<2 reflective questions to ask a colleague>"] }
+  ],
+  "date_range": { "start": "${start_date}", "end": "${end_date}" },
+  "total_entries": ${entries.length}
+}
+
+Rules:
+- Score 0 means no evidence; 5 means strong, repeated evidence.
+- Only include behaviours in "evidence" that scored >= 1.
+- Include behaviours scoring 0 in "opportunities" with relevant suggestions.
+- Always include a "questions" entry for every behaviour.`;
+
+    const raw = await callGroq(
+      "You are a professional career coach analysing daily work logs. Always respond with valid JSON only — no markdown fences, no commentary. Be specific, evidence-driven, and constructive.",
+      userPrompt
+    );
+
+    const { data: review, error: insertErr } = await supabase
+      .from("reviews")
+      .insert({
+        user_id: user.id,
+        generated_text: raw,
+        date_range_start: start_date,
+        date_range_end: end_date,
+        categories_filter: categories || [],
+      })
+      .select()
+      .single();
+    if (insertErr) throw insertErr;
+
+    return json({ review });
+  } catch (e: any) {
+    console.error(e);
+    return json({ error: e.message || "Unknown error" }, 500);
+  }
+});
+
+function json(body: any, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { ...corsHeaders, "Content-Type": "application/json" },
+  });
+}

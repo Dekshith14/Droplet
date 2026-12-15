@@ -1,0 +1,4 @@
+import { createFileRoute, redirect } from "@tanstack/react-router";
+export const Route = createFileRoute("/dashboard/profile")({
+  beforeLoad: () => { throw redirect({ to: "/app/settings" }); },
+});
