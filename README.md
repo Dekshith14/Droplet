@@ -1,21 +1,22 @@
 <div align="center">
-  <img src="public/logo.png" alt="Droplet Logo" width="112" height="112" />
+  <img src="public/logo.svg" alt="Droplet Logo" width="112" height="112" />
 
   <h1>Droplet</h1>
 
   <p>
     <strong>Work performance intelligence across Web and Android.</strong><br />
-    Capture daily wins by voice or text and turn them into structured evidence, weekly recaps, behaviour patterns, and review-ready drafts.
+    Capture daily wins by voice or text and turn them into structured evidence, consistency streaks, weekly recaps, behaviour patterns, and review-ready exports.
   </p>
 
   <p>
-    <img alt="Version" src="https://img.shields.io/badge/release-v1.3.0-1d4ed8?style=flat-square" />
-    <img alt="Web" src="https://img.shields.io/badge/web-TanStack%20Start%20%2B%20React%2019-1d4ed8?style=flat-square" />
-    <img alt="Mobile" src="https://img.shields.io/badge/android-Expo%20%2B%20React%20Native-0ea5e9?style=flat-square" />
-    <img alt="Backend" src="https://img.shields.io/badge/backend-Supabase%20%2B%20Groq-0f172a?style=flat-square" />
+    <img alt="Version" src="https://img.shields.io/badge/release-v1.4.0-ea580c?style=flat-square" />
+    <img alt="Web" src="https://img.shields.io/badge/web-TanStack%20Start%20%2B%20React%2019-ea580c?style=flat-square" />
+    <img alt="Mobile" src="https://img.shields.io/badge/android-Expo%20%2B%20React%20Native-ff9100?style=flat-square" />
+    <img alt="Backend" src="https://img.shields.io/badge/backend-Supabase%20%2B%20Groq-1c1917?style=flat-square" />
   </p>
 
   <p>
+    <a href="#product-demo">Demo Video</a> ·
     <a href="#features">Features</a> ·
     <a href="#brand-palette">Brand</a> ·
     <a href="#project-structure">Structure</a> ·
@@ -34,31 +35,48 @@ Both the **Web app** and the **Android app** sync seamlessly with the same **Sup
 
 ---
 
+## Product Demo
+
+<div align="center">
+  <video src="./public/downloads/droplet-promo.mp4" controls muted playsinline width="100%"></video>
+  <p>
+    <a href="./public/downloads/droplet-promo.mp4">
+      <img alt="Watch Product Demo" src="https://img.shields.io/badge/Watch%20Product%20Demo%20(1080p%2060fps)-ea580c?style=for-the-badge" />
+    </a>
+  </p>
+  <sub>42-second walkthrough — Home Widget, Voice Capture, Multi-Stage Goal Reminders, Consistency Heatmap & Streak Freeze, Behaviour Radar, and 1-Click Slack / Email / PDF Exports.</sub>
+</div>
+
+---
+
 ## Features
 
 | Area | Capabilities |
 | --- | --- |
-| **Daily Capture** | Record voice notes with Whisper transcription (`expo-av` + Groq) or write quick entries, with a post-entry confirmed state and daily action suggestions (`For today`). |
+| **Daily Capture & Home Widget** | Record voice notes with Whisper transcription (`expo-av` + Groq) or write quick entries, plus a native **Android Home Screen Widget** showing live streaks, 7-day heatmap squares, and 1-tap `Mic` / `+` shortcuts. |
+| **Consistency Graph & Streak Freeze** | GitHub-style consistency heatmap tracking daily goals, entries, or both across Web and Android, complete with **Goal Streak Freeze / Recovery** (2 grace days per month). |
+| **Personalized Goal Reminders** | Schedule daily goal reminders on Android (`expo-notifications`) and Web with multi-stage alerts firing **10m, 5m, 2m, 1m before**, and at goal start time. |
 | **Entry Analysis** | Dedicated entry detail view with AI-parsed **What I did** bullets, **Impact**, **Behaviours Detected (%)**, **Next Steps**, optional **Anything tough?** challenges/blockers, and date backdating. |
 | **Timeline** | Chronological grouped feed with keyword search, category filter chips, date presets / range filtering, and `Today` indicator. |
-| **Weekly & Multi-Week Recaps** | 7-day M–S check-in strip, structured weekly recaps (`This Week`, 4 metric tiles, Wins, Challenges, Behaviour Highlights, Focus Areas), copy/share/TXT export, and **4-week / 8-week Progress Reports**. |
-| **Drafts & Review Wizard** | Generate editable, auto-saved drafts for **1:1 with manager**, **Self-assessment**, **Weekly update**, **Sprint update**, or **Custom** prompts, with Markdown export and a Saved Drafts archive. |
+| **Weekly Recaps & 1-Click Exports** | Structured weekly recaps (`This Week`, metric tiles, Wins, Challenges, Focus Areas), **4-week / 8-week Progress Reports**, **1-Click Copy for Slack / Manager Email**, and **Quarter PDF & Full-Year Markdown** review exports. |
+| **Drafts & Review Wizard** | Generate editable, auto-saved drafts for **1:1 with manager**, **Self-assessment**, **Weekly update**, **Sprint update**, or **Custom** prompts with Slack, Email, and Markdown export. |
 | **Patterns & Analytics** | Native and web **Radar & Bar** behaviour charts, timeframe presets (`2w`, `1m`, `3m`, `6m`, `All time`), stale-analysis refresh banner, signal explanations, and deep links from evidence quotes straight to entries. |
-| **Settings & Parity** | Targets with lifecycle states (`Active`, `Completed`, `Archived`, `Cancelled`), custom behaviour rubrics & advanced levels, team workspaces, multilingual preferences, weekly recap reminder schedules, AI usage meter, and Dark Mode. |
+| **Settings & Parity** | Targets with lifecycle states (`Active`, `Completed`, `Archived`, `Cancelled`), custom behaviour rubrics, team workspaces, multilingual preferences, weekly recap reminder schedules, and Dark Mode. |
 | **Product & Releases Site** | Dedicated landing page (`/`) offering both **Web App** access and **Android APK download**, paired with a centralized changelog at `/whats-new`. |
 
 ---
 
 ## Brand Palette
 
-Droplet's interface across Web and Android is derived directly from the official logo:
+Droplet's interface across Web and Android is derived directly from the official SVG flame-droplet logo:
 
 | Role | Color | Hex | Usage |
 | --- | --- | --- | --- |
-| Primary Cobalt | ![#1d4ed8](https://img.shields.io/badge/-%231d4ed8-1d4ed8?style=flat-square) | `#1d4ed8` | Primary actions, active indicators, charts |
-| Aqua Sky | ![#67e8f9](https://img.shields.io/badge/-%2367e8f9-67e8f9?style=flat-square) | `#67e8f9` | Subtle highlights and chart node accents |
-| Alabaster Paper | ![#f8fafc](https://img.shields.io/badge/-%23f8fafc-f8fafc?style=flat-square) | `#f8fafc` | Light mode background |
-| Slate Ink | ![#0f172a](https://img.shields.io/badge/-%230f172a-0f172a?style=flat-square) | `#0f172a` | Primary text and dark mode base (`#0b1120`) |
+| Sunkissed Orange | ![#ea580c](https://img.shields.io/badge/-%23ea580c-ea580c?style=flat-square) | `#ea580c` | Primary actions, active indicators, streaks |
+| Amber Flame | ![#ff9100](https://img.shields.io/badge/-%23ff9100-ff9100?style=flat-square) | `#ff9100` | Secondary accents, radar glow, dark mode primary (`#f97316`) |
+| Solar Gold | ![#ffc400](https://img.shields.io/badge/-%23ffc400-ffc400?style=flat-square) | `#ffc400` | Highlights and brand mark geometry |
+| Warm Paper | ![#fffdf9](https://img.shields.io/badge/-%23fffdf9-fffdf9?style=flat-square) | `#fffdf9` | Light mode background |
+| Espresso Obsidian | ![#1c1917](https://img.shields.io/badge/-%231c1917-1c1917?style=flat-square) | `#1c1917` | Primary text and dark mode base (`#12100e`) |
 | Destructive | ![#dc2626](https://img.shields.io/badge/-%23dc2626-dc2626?style=flat-square) | `#dc2626` | Delete and sign-out actions only |
 
 ---
@@ -67,19 +85,21 @@ Droplet's interface across Web and Android is derived directly from the official
 
 ```text
 daily-wins-tracker/
-├── public/                     # Web static assets (logo.png, favicon.png)
+├── public/                     # Web static assets (logo.svg, favicon.png, favicon.ico, downloads/)
+│   └── downloads/              # Latest Android release APK & product demo video (droplet-promo.mp4)
 ├── src/                        # Web app & product site (TanStack Start + React 19 + Tailwind v4)
-│   ├── components/             # Shared Logo & UI primitives
+│   ├── components/             # Shared Logo, ContributionGraph & UI primitives
 │   ├── features/dashboard/     # Shared dashboard forms & views
 │   ├── integrations/supabase/  # Supabase client & generated DB types
-│   ├── lib/                    # Releases config, metadata helpers, auth, theme
+│   ├── lib/                    # Releases config, exportFormatters, notifications, dropletMeta
 │   └── routes/                 # Landing (/), Releases (/whats-new), App (/app/*)
 ├── droplet-mobile/             # Android app (Expo SDK 54 + React Native + NativeWind v4)
+│   ├── android/                # Native Android project + DropletWidgetProvider home widget
 │   ├── app/                    # Expo Router screens: (auth), (tabs), entry/[id], drafts, review
-│   ├── assets/                 # Official app icons, adaptive icon, splash screen
-│   ├── components/             # Shared mobile header, BrandLogo, category badges
+│   ├── assets/                 # App launcher icons, adaptive icon, padded splash screen
+│   ├── components/             # Shared mobile header, vector BrandLogo, ContributionGraph
 │   ├── features/dashboard/     # VoiceRecorder (expo-av) & QuickLogForm
-│   └── lib/                    # Theme variables (Light/Dark), helpers, auth
+│   └── lib/                    # Sunkissed Orange theme, notifications, exportFormatters, auth
 └── supabase/                   # Database migrations & Edge Functions (generate-review, transcribe)
 ```
 
@@ -163,7 +183,7 @@ To publish a new version:
 ---
 
 <div align="center">
-  <img src="public/logo.png" alt="Droplet" width="28" />
+  <img src="public/logo.svg" alt="Droplet" width="28" />
   <br />
   <sub>Droplet — calm, evidence-backed career tracking.</sub>
 </div>
