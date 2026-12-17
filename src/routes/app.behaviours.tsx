@@ -26,6 +26,7 @@ const RANGE_PRESETS = [
   { label: "Last month", days: 30 },
   { label: "Last 3 months", days: 90 },
   { label: "Last 6 months", days: 180 },
+  { label: "All time", days: 3650 },
 ];
 
 interface Analysis {
@@ -64,7 +65,20 @@ function BehavioursPage() {
       const { data, error } = await supabase.functions.invoke("generate-review", {
         body: { mode: "analysis", start_date: start, end_date: end, categories: [] },
       });
-      if (error) throw error;
+      if (error) {
+        let msg = error.message ?? "Failed to generate";
+        try {
+          const ctx = (error as any)?.context;
+          if (ctx && typeof ctx.json === "function") {
+            const body = await ctx.json();
+            if (body?.error) msg = body.error;
+            else if (body?.message) msg = body.message;
+          }
+        } catch {
+          /* keep fallback message */
+        }
+        throw new Error(msg);
+      }
       if ((data as any)?.error) throw new Error((data as any).error);
       return data as { review: { generated_text: string; created_at: string } };
     },

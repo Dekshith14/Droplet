@@ -34,17 +34,27 @@ import {
   LifeBuoy,
   Mail,
   Lightbulb,
+  Bell,
 } from "lucide-react-native";
 import Toast from "react-native-toast-message";
 import { ScreenHeader, CARD_SHADOW, useTabScrollPadding } from "@/components/ui";
 import {
   DEFAULT_BEHAVIOURS,
   type TargetStatus,
+  type GoalReminderSchedule,
   loadArchivedBehaviours,
   loadTargetStatuses,
   saveTargetStatus,
   toggleArchivedBehaviour,
+  getGoalReminders,
+  saveGoalReminder,
+  removeGoalReminder,
 } from "@/lib/dropletMeta";
+import {
+  scheduleGoalReminders,
+  cancelGoalReminders,
+  sendTestNotification,
+} from "@/lib/notifications";
 
 const TABS = [
   "Targets",
@@ -182,9 +192,13 @@ function TargetsTab() {
   const [timeframe, setTimeframe] = useState("");
   const [type, setType] = useState("annual_goal");
   const [statuses, setStatuses] = useState<Record<string, TargetStatus>>({});
+  const [reminders, setReminders] = useState<Record<string, GoalReminderSchedule>>({});
+  const [reminderEnabled, setReminderEnabled] = useState(true);
+  const [reminderTime, setReminderTime] = useState("19:00");
 
   useEffect(() => {
     loadTargetStatuses().then(setStatuses);
+    getGoalReminders().then(setReminders);
   }, []);
 
   const { data, isLoading } = useQuery({
@@ -207,6 +221,8 @@ function TargetsTab() {
     setDescription("");
     setTimeframe("");
     setType("annual_goal");
+    setReminderEnabled(true);
+    setReminderTime("19:00");
   };
 
   const save = useMutation({
@@ -217,19 +233,46 @@ function TargetsTab() {
         description: description.trim() || null,
         timeframe: timeframe.trim() || null,
       };
+      let targetId = editing?.id as string | undefined;
       if (editing) {
         const { error } = await supabase
           .from("targets")
           .update(payload)
           .eq("id", editing.id);
         if (error) throw error;
-        return;
+      } else {
+        const { data: inserted, error } = await supabase
+          .from("targets")
+          .insert({
+            user_id: user!.id,
+            ...payload,
+          })
+          .select("id")
+          .single();
+        if (error) throw error;
+        targetId = inserted?.id;
       }
-      const { error } = await supabase.from("targets").insert({
-        user_id: user!.id,
-        ...payload,
-      });
-      if (error) throw error;
+      if (targetId) {
+        const cleanTime = /^\d{2}:\d{2}$/.test(reminderTime.trim())
+          ? reminderTime.trim()
+          : "19:00";
+        const schedule: GoalReminderSchedule = {
+          goalId: targetId,
+          title: payload.title,
+          time: cleanTime,
+          enabled: reminderEnabled,
+        };
+        const updated = await saveGoalReminder(schedule);
+        setReminders(updated);
+        const ok = await scheduleGoalReminders(schedule);
+        if (reminderEnabled && !ok) {
+          Toast.show({
+            type: "error",
+            text1: "Notifications permission denied",
+            text2: "Enable notifications for Droplet in Android settings.",
+          });
+        }
+      }
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["targets"] });
@@ -245,6 +288,8 @@ function TargetsTab() {
     mutationFn: async (id: string) => {
       const { error } = await supabase.from("targets").delete().eq("id", id);
       if (error) throw error;
+      await cancelGoalReminders(id);
+      setReminders(await removeGoalReminder(id));
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["targets"] });
@@ -276,7 +321,7 @@ function TargetsTab() {
         </Pressable>
       </View>
 
-      {isLoading && <ActivityIndicator color="#1d4ed8" className="py-6" />}
+      {isLoading && <ActivityIndicator color="#ea580c" className="py-6" />}
 
       {!isLoading && (data?.length ?? 0) === 0 && (
         <View className="items-center rounded-2xl border border-dashed border-border-strong bg-card px-6 py-8">
@@ -317,6 +362,14 @@ function TargetsTab() {
                       {t.timeframe}
                     </Text>
                   ) : null}
+                  {reminders[t.id]?.enabled ? (
+                    <View className="flex-row items-center gap-1 rounded-md border border-primary-border bg-primary-soft px-2 py-0.5">
+                      <Bell size={10} color="#ea580c" />
+                      <Text className="text-[11px] font-medium text-primary tabular-nums">
+                        {reminders[t.id].time} · 10m/5m/2m/1m
+                      </Text>
+                    </View>
+                  ) : null}
                 </View>
                 <Text className="text-[15px] font-semibold text-foreground">
                   {t.title}
@@ -344,6 +397,9 @@ function TargetsTab() {
                   setType(t.type);
                   setDescription(t.description ?? "");
                   setTimeframe(t.timeframe ?? "");
+                  const rem = reminders[t.id];
+                  setReminderEnabled(rem ? rem.enabled : false);
+                  setReminderTime(rem?.time ?? "19:00");
                   setOpen(true);
                 }}
                 className="flex-row items-center gap-1 rounded-lg border border-border bg-muted/60 px-2.5 py-1"
@@ -466,6 +522,109 @@ function TargetsTab() {
                   placeholder="e.g. Q1 2027, FY 2027"
                   placeholderTextColor="#64748b"
                 />
+              </View>
+              <View className="rounded-xl border border-border bg-card p-3.5 gap-2.5">
+                <View className="flex-row items-center justify-between">
+                  <View className="flex-1 pr-3">
+                    <Text className="text-[14px] font-semibold text-foreground">
+                      Daily goal reminder
+                    </Text>
+                    <Text className="mt-0.5 text-[12px] text-muted-foreground">
+                      Alerts 10m, 5m, 2m, 1m before & at start time
+                    </Text>
+                  </View>
+                  <Switch
+                    value={reminderEnabled}
+                    onValueChange={setReminderEnabled}
+                    trackColor={{ false: "#cbd5e1", true: "#ea580c" }}
+                    thumbColor="#ffffff"
+                  />
+                </View>
+                {reminderEnabled && (
+                  <View className="gap-3 border-t border-border/60 pt-2.5">
+                    <Text className="text-[12px] font-medium text-muted-foreground">
+                      Reminder time (24h)
+                    </Text>
+                    {(() => {
+                      const [hStr, mStr] = reminderTime.split(":");
+                      const hh = Math.min(23, Math.max(0, Number(hStr) || 0));
+                      const mm = Math.min(59, Math.max(0, Number(mStr) || 0));
+                      const setHM = (nextH: number, nextM: number) => {
+                        const wrappedH = ((nextH % 24) + 24) % 24;
+                        const wrappedM = ((nextM % 60) + 60) % 60;
+                        setReminderTime(
+                          `${String(wrappedH).padStart(2, "0")}:${String(wrappedM).padStart(2, "0")}`
+                        );
+                      };
+                      return (
+                        <View className="flex-row items-center gap-3">
+                          <View className="flex-1 flex-row items-center justify-between rounded-xl border border-border bg-background px-2.5 py-2">
+                            <Pressable
+                              onPress={() => setHM(hh - 1, mm)}
+                              hitSlop={8}
+                              className="h-8 w-8 items-center justify-center rounded-lg bg-muted"
+                            >
+                              <Text className="text-[16px] font-bold text-foreground">-</Text>
+                            </Pressable>
+                            <Text className="text-[16px] font-semibold text-foreground tabular-nums">
+                              {String(hh).padStart(2, "0")}h
+                            </Text>
+                            <Pressable
+                              onPress={() => setHM(hh + 1, mm)}
+                              hitSlop={8}
+                              className="h-8 w-8 items-center justify-center rounded-lg bg-muted"
+                            >
+                              <Text className="text-[16px] font-bold text-foreground">+</Text>
+                            </Pressable>
+                          </View>
+                          <Text className="text-[16px] font-bold text-muted-foreground">:</Text>
+                          <View className="flex-1 flex-row items-center justify-between rounded-xl border border-border bg-background px-2.5 py-2">
+                            <Pressable
+                              onPress={() => setHM(hh, mm - 5)}
+                              hitSlop={8}
+                              className="h-8 w-8 items-center justify-center rounded-lg bg-muted"
+                            >
+                              <Text className="text-[16px] font-bold text-foreground">-</Text>
+                            </Pressable>
+                            <Text className="text-[16px] font-semibold text-foreground tabular-nums">
+                              {String(mm).padStart(2, "0")}m
+                            </Text>
+                            <Pressable
+                              onPress={() => setHM(hh, mm + 5)}
+                              hitSlop={8}
+                              className="h-8 w-8 items-center justify-center rounded-lg bg-muted"
+                            >
+                              <Text className="text-[16px] font-bold text-foreground">+</Text>
+                            </Pressable>
+                          </View>
+                        </View>
+                      );
+                    })()}
+                    <View className="flex-row flex-wrap gap-1.5">
+                      {["07:00", "09:00", "18:00", "19:00", "20:00", "21:00"].map((preset) => (
+                        <Pressable
+                          key={preset}
+                          onPress={() => setReminderTime(preset)}
+                          className={`rounded-lg border px-2.5 py-1 ${
+                            reminderTime === preset
+                              ? "border-primary bg-primary"
+                              : "border-border bg-muted/60"
+                          }`}
+                        >
+                          <Text
+                            className={`text-[12px] tabular-nums ${
+                              reminderTime === preset
+                                ? "font-semibold text-white"
+                                : "text-foreground"
+                            }`}
+                          >
+                            {preset}
+                          </Text>
+                        </Pressable>
+                      ))}
+                    </View>
+                  </View>
+                )}
               </View>
               <Pressable
                 onPress={() => save.mutate()}
@@ -943,16 +1102,27 @@ function PreferencesTab() {
   const qc = useQueryClient();
   const { theme, toggle } = useTheme();
 
+  const meta = (user?.user_metadata ?? {}) as Record<string, any>;
+
   const { data: profile } = useQuery({
     queryKey: ["profile", user?.id],
     queryFn: async () => {
-      const { data, error } = await supabase
+      const { data } = await supabase
         .from("profiles")
         .select("*")
         .eq("user_id", user!.id)
         .maybeSingle();
-      if (error) throw error;
-      return data;
+      return {
+        input_language: data?.input_language ?? meta.input_language ?? "en",
+        output_language: data?.output_language ?? meta.output_language ?? "en",
+        recap_reminder_enabled:
+          data?.recap_reminder_enabled ?? meta.recap_reminder_enabled ?? false,
+        recap_reminder_day:
+          data?.recap_reminder_day ?? meta.recap_reminder_day ?? "friday",
+        recap_reminder_time:
+          data?.recap_reminder_time ?? meta.recap_reminder_time ?? "17:00",
+        ...data,
+      };
     },
     enabled: !!user,
   });
@@ -968,20 +1138,28 @@ function PreferencesTab() {
       }>
     ) => {
       if (!user) throw new Error("Not signed in");
-      if (profile) {
-        const { error } = await supabase
-          .from("profiles")
-          .update(patch)
-          .eq("user_id", user.id);
-        if (error) throw error;
+      const { error: authError } = await supabase.auth.updateUser({ data: patch });
+      if (authError) throw authError;
+
+      const { data: existing } = await supabase
+        .from("profiles")
+        .select("id")
+        .eq("user_id", user.id)
+        .maybeSingle();
+
+      if (existing) {
+        await supabase.from("profiles").update(patch).eq("user_id", user.id);
       } else {
-        const { error } = await supabase
-          .from("profiles")
-          .insert({ user_id: user.id, ...patch });
-        if (error) throw error;
+        await supabase.from("profiles").insert({ user_id: user.id, ...patch });
       }
+      return patch;
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["profile"] }),
+    onSuccess: (patch) => {
+      qc.setQueryData(["profile", user?.id], (old: any) => ({
+        ...(old ?? {}),
+        ...patch,
+      }));
+    },
     onError: (e: any) =>
       Toast.show({ type: "error", text1: e.message ?? "Failed to save preference" }),
   });
@@ -1055,7 +1233,7 @@ function PreferencesTab() {
           <Switch
             value={!!profile?.recap_reminder_enabled}
             onValueChange={(v) => update.mutate({ recap_reminder_enabled: v })}
-            trackColor={{ false: "#cbd5e1", true: "#1d4ed8" }}
+            trackColor={{ false: "#cbd5e1", true: "#ea580c" }}
             thumbColor="#ffffff"
           />
         </View>
@@ -1116,9 +1294,40 @@ function PreferencesTab() {
         <Switch
           value={theme === "dark"}
           onValueChange={toggle}
-          trackColor={{ false: "#cbd5e1", true: "#1d4ed8" }}
+          trackColor={{ false: "#cbd5e1", true: "#ea580c" }}
           thumbColor="#ffffff"
         />
+      </View>
+
+      <View
+        style={CARD_SHADOW}
+        className="flex-row items-center justify-between rounded-2xl border border-border bg-card px-4 py-4"
+      >
+        <View className="flex-1 pr-3">
+          <Text className="text-[15px] font-semibold text-foreground">
+            Test goal notification
+          </Text>
+          <Text className="mt-0.5 text-[12px] text-muted-foreground">
+            Send a sample reminder in 2 seconds
+          </Text>
+        </View>
+        <Pressable
+          onPress={async () => {
+            const ok = await sendTestNotification();
+            if (ok) {
+              Toast.show({ type: "success", text1: "Test notification sent (2s)" });
+            } else {
+              Toast.show({
+                type: "error",
+                text1: "Permission needed",
+                text2: "Enable notifications for Droplet in settings.",
+              });
+            }
+          }}
+          className="rounded-xl border border-primary-border bg-primary-soft px-3.5 py-2"
+        >
+          <Text className="text-[13px] font-semibold text-primary">Send test</Text>
+        </Pressable>
       </View>
     </View>
   );
@@ -1165,12 +1374,22 @@ function ProfileTab() {
   const [company, setCompany] = useState("");
 
   useEffect(() => {
-    if (profile) {
-      setName(profile.display_name || "");
-      setTitle(profile.job_title || "");
-      setCompany(profile.company || "");
-    }
-  }, [profile]);
+    setName(
+      profile?.display_name ||
+        (user?.user_metadata?.display_name as string | undefined) ||
+        ""
+    );
+    setTitle(
+      profile?.job_title ||
+        (user?.user_metadata?.job_title as string | undefined) ||
+        ""
+    );
+    setCompany(
+      profile?.company ||
+        (user?.user_metadata?.company as string | undefined) ||
+        ""
+    );
+  }, [profile?.id, profile?.display_name, profile?.job_title, profile?.company, user?.user_metadata]);
 
   const update = useMutation({
     mutationFn: async () => {
@@ -1180,21 +1399,28 @@ function ProfileTab() {
         job_title: title.trim() || null,
         company: company.trim() || null,
       };
+      // Persist to Auth user_metadata so name/job/company survive even if profiles RLS blocks writes
+      await supabase.auth.updateUser({ data: payload });
+
       if (profile) {
         const { error } = await supabase
           .from("profiles")
           .update(payload)
           .eq("user_id", user.id);
-        if (error) throw error;
+        if (error) console.warn("profiles UPDATE error:", error.message);
       } else {
         const { error } = await supabase
           .from("profiles")
           .insert({ user_id: user.id, ...payload });
-        if (error) throw error;
+        if (error) console.warn("profiles INSERT error:", error.message);
       }
+      return payload;
     },
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["profile"] });
+    onSuccess: (payload) => {
+      qc.setQueryData(["profile", user?.id], (old: any) => ({
+        ...(old ?? {}),
+        ...payload,
+      }));
       setEditing(false);
       Toast.show({ type: "success", text1: "Profile updated" });
     },
@@ -1235,7 +1461,7 @@ function ProfileTab() {
     );
   }
 
-  if (isLoading) return <ActivityIndicator color="#1d4ed8" className="py-12" />;
+  if (isLoading) return <ActivityIndicator color="#ea580c" className="py-12" />;
 
   const initial =
     name?.[0]?.toUpperCase() || user?.email?.[0]?.toUpperCase() || "D";

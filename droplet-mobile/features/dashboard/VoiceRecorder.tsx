@@ -165,7 +165,7 @@ export default function VoiceRecorder({ onTranscript }: Props) {
         exiting={FadeOut.duration(150)}
         className="items-center rounded-3xl border border-border bg-card px-6 py-12"
       >
-        <ActivityIndicator size="large" color={isDark ? "#3b82f6" : "#1d4ed8"} />
+        <ActivityIndicator size="large" color={isDark ? "#f97316" : "#ea580c"} />
         <Text className="mt-4 text-[16px] font-semibold text-foreground">
           Transcribing note
         </Text>
@@ -218,8 +218,8 @@ export default function VoiceRecorder({ onTranscript }: Props) {
         >
           <Square
             size={15}
-            color={isDark ? "#0b1120" : "#ffffff"}
-            fill={isDark ? "#0b1120" : "#ffffff"}
+            color={isDark ? "#12100e" : "#ffffff"}
+            fill={isDark ? "#12100e" : "#ffffff"}
           />
           <Text className="text-[15px] font-semibold text-background">
             Stop and transcribe

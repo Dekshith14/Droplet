@@ -163,7 +163,7 @@ export default function EntryDetailScreen() {
   if (isLoading) {
     return (
       <SafeAreaView className="flex-1 items-center justify-center bg-background">
-        <ActivityIndicator color="#1d4ed8" />
+        <ActivityIndicator color="#ea580c" />
       </SafeAreaView>
     );
   }
@@ -199,7 +199,7 @@ export default function EntryDetailScreen() {
             onPress={() => setDatePickerOpen((v) => !v)}
             className="flex-row items-center gap-1.5 rounded-xl border border-border bg-card px-3 py-1.5"
           >
-            <Calendar size={13} color="#1d4ed8" />
+            <Calendar size={13} color="#ea580c" />
             <Text className="text-[13px] font-medium text-foreground">
               {format(parseISO(entry.entry_date), "EEE, MMM d")}
             </Text>
@@ -248,7 +248,7 @@ export default function EntryDetailScreen() {
                   disabled={parsing}
                   className="flex-row items-center gap-1 rounded-lg border border-primary-border bg-primary-soft px-2.5 py-1.5"
                 >
-                  <Sparkles size={12} color="#1d4ed8" />
+                  <Sparkles size={12} color="#ea580c" />
                   <Text className="text-[12px] font-medium text-primary">
                     {parsing ? "…" : "Analyse"}
                   </Text>
@@ -499,7 +499,7 @@ export default function EntryDetailScreen() {
                     setEditingSection("next_steps");
                   }}
                 >
-                  <Pencil size={14} color="#1d4ed8" />
+                  <Pencil size={14} color="#ea580c" />
                 </Pressable>
               )}
             </View>
@@ -531,7 +531,7 @@ export default function EntryDetailScreen() {
               <View className="gap-2.5">
                 {(meta.next_steps ?? []).map((item, i) => (
                   <View key={i} className="flex-row items-start gap-2.5">
-                    <ArrowRight size={14} color="#1d4ed8" style={{ marginTop: 2 }} />
+                    <ArrowRight size={14} color="#ea580c" style={{ marginTop: 2 }} />
                     <Text className="flex-1 text-[13px] leading-snug text-foreground">{item}</Text>
                   </View>
                 ))}

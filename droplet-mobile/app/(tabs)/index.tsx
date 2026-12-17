@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import {
   View,
   Text,
@@ -8,11 +8,12 @@ import {
   KeyboardAvoidingView,
   Platform,
   ActivityIndicator,
+  NativeModules,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import Animated, { FadeInDown, Easing } from "react-native-reanimated";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { format, startOfWeek, addDays, isSameDay, parseISO } from "date-fns";
+import { format, startOfWeek, addDays, subDays, isSameDay, parseISO } from "date-fns";
 import { useAuth } from "@/lib/auth";
 import { supabase } from "@/integrations/supabase/client";
 import { calculateStreak } from "@/utils/streak";
@@ -31,7 +32,7 @@ import {
   Check,
   Plus,
 } from "lucide-react-native";
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import Toast from "react-native-toast-message";
 import {
   BrandLogo,
@@ -44,7 +45,13 @@ import {
   buildFallbackDailyActions,
   buildFallbackEntryMeta,
   saveEntryMeta,
+  getGoalCheckins,
+  toggleGoalCheckin,
+  getGoalFreezes,
+  toggleGoalFreeze,
+  type GoalCheckinsMap,
 } from "@/lib/dropletMeta";
+import { ContributionGraph } from "@/components/ContributionGraph";
 
 const QUOTES = [
   "Progress isn't always visible, but it's always happening.",
@@ -63,11 +70,20 @@ interface DailyAction {
 
 export default function HomeScreen() {
   const router = useRouter();
+  const { action: deepLinkAction } = useLocalSearchParams<{ action?: string }>();
   const qc = useQueryClient();
   const { user } = useAuth();
   const scrollBottomPad = useTabScrollPadding();
   const [recordOpen, setRecordOpen] = useState(false);
   const [textOpen, setTextOpen] = useState(false);
+
+  useEffect(() => {
+    if (deepLinkAction === "record") {
+      setRecordOpen(true);
+    } else if (deepLinkAction === "log") {
+      setTextOpen(true);
+    }
+  }, [deepLinkAction]);
   const [voiceTranscript, setVoiceTranscript] = useState("");
 
   // For Today dialog
@@ -100,7 +116,7 @@ export default function HomeScreen() {
         .eq("user_id", user!.id)
         .order("entry_date", { ascending: false })
         .order("created_at", { ascending: false })
-        .limit(100);
+        .limit(200);
       if (error) throw error;
       return data;
     },
@@ -108,12 +124,64 @@ export default function HomeScreen() {
   });
 
   const handle =
-    profile?.display_name?.trim() || user?.email?.split("@")[0] || "there";
+    profile?.display_name?.trim() ||
+    (user?.user_metadata?.display_name as string | undefined)?.trim() ||
+    user?.email?.split("@")[0] ||
+    "there";
   const quote = QUOTES[new Date().getDate() % QUOTES.length];
   const streak = entries ? calculateStreak(entries.map((e) => e.entry_date)) : 0;
   const recent = entries?.slice(0, 3) ?? [];
   const todayStr = format(new Date(), "yyyy-MM-dd");
   const todayEntry = entries?.find((e) => e.entry_date === todayStr) ?? null;
+  const [goalCheckins, setGoalCheckins] = useState<GoalCheckinsMap>({});
+  const [frozenDates, setFrozenDates] = useState<string[]>([]);
+
+  useEffect(() => {
+    getGoalCheckins().then(setGoalCheckins);
+    getGoalFreezes().then(setFrozenDates);
+  }, []);
+
+  useEffect(() => {
+    if (Platform.OS !== "android" || !NativeModules.DropletWidget) return;
+    const today = new Date();
+    const levels: number[] = [];
+    for (let i = 6; i >= 0; i--) {
+      const iso = format(subDays(today, i), "yyyy-MM-dd");
+      const eCount = (entries ?? []).filter((e) => e.entry_date === iso).length;
+      const gCount = goalCheckins[iso]?.length ?? 0;
+      const total = eCount + gCount;
+      levels.push(total <= 0 ? 0 : total === 1 ? 1 : total === 2 ? 2 : total === 3 ? 3 : 4);
+    }
+    const todayDone = !!todayEntry || (goalCheckins[todayStr]?.length ?? 0) > 0;
+    NativeModules.DropletWidget.updateWidget(streak, todayDone, levels.join(","));
+  }, [entries, goalCheckins, streak, todayEntry, todayStr]);
+
+  async function handleToggleTodayGoal() {
+    const updated = await toggleGoalCheckin(todayStr);
+    setGoalCheckins(updated);
+    const done = (updated[todayStr]?.length ?? 0) > 0;
+    Toast.show({
+      type: "success",
+      text1: done ? "Daily goal checked in" : "Goal check-in removed",
+    });
+  }
+
+  async function handleToggleFreezeDate(dateISO: string) {
+    const res = await toggleGoalFreeze(dateISO);
+    if (res.limitReached) {
+      Toast.show({
+        type: "error",
+        text1: "Monthly freeze limit reached",
+        text2: "You get 2 grace days per month.",
+      });
+      return;
+    }
+    setFrozenDates(res.dates);
+    Toast.show({
+      type: "success",
+      text1: res.added ? `Streak freeze applied (${dateISO})` : `Freeze removed (${dateISO})`,
+    });
+  }
 
   const weekDates = useMemo(() => {
     const start = startOfWeek(new Date(), { weekStartsOn: 1 });
@@ -226,7 +294,7 @@ export default function HomeScreen() {
           >
             <Flame
               size={14}
-              color={streak > 0 ? "#1d4ed8" : "#64748b"}
+              color={streak > 0 ? "#ea580c" : "#64748b"}
               strokeWidth={2}
             />
             <Text
@@ -382,6 +450,20 @@ export default function HomeScreen() {
           </Pressable>
         </Animated.View>
 
+        <Animated.View
+          entering={FadeInDown.delay(65).duration(240).easing(Easing.out(Easing.cubic))}
+          className="mb-4"
+        >
+          <ContributionGraph
+            entries={entries ?? []}
+            goalCheckins={goalCheckins}
+            frozenDates={frozenDates}
+            onToggleTodayGoal={handleToggleTodayGoal}
+            onToggleFreezeDate={handleToggleFreezeDate}
+            todayCheckedIn={(goalCheckins[todayStr]?.length ?? 0) > 0}
+          />
+        </Animated.View>
+
         {/* Quiet grouped actions row (replaces loud stacked boxes) */}
         <Animated.View
           entering={FadeInDown.delay(80).duration(240).easing(Easing.out(Easing.cubic))}
@@ -485,7 +567,7 @@ export default function HomeScreen() {
           </View>
           <ScrollView contentContainerStyle={{ padding: 20, gap: 10 }}>
             {loadingActions ? (
-              <ActivityIndicator color="#1d4ed8" className="py-10" />
+              <ActivityIndicator color="#ea580c" className="py-10" />
             ) : (
               actions.map((a, i) => {
                 const checked = !!selectedActions[i];

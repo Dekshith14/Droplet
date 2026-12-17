@@ -49,36 +49,89 @@ Deno.serve(async (req) => {
 
     const handle = user.email?.split("@")[0] ?? "the user";
 
-    // Helper to call Groq JSON API
-    async function callGroq(systemPrompt: string, userPrompt: string) {
-      const aiRes = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${GROQ_API_KEY}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          model: "llama-3.3-70b-versatile",
-          messages: [
-            { role: "system", content: systemPrompt },
-            { role: "user", content: userPrompt },
-          ],
-          response_format: { type: "json_object" },
-          temperature: 0.4,
-          max_tokens: 4096,
-        }),
-      });
-      if (!aiRes.ok) {
-        if (aiRes.status === 429) throw new Error("Rate limit exceeded. Please try again in a moment.");
-        const t = await aiRes.text();
-        console.error("Groq AI error:", aiRes.status, t);
-        throw new Error("AI service error. Please try again.");
+    // Dynamically discover active chat models available to this GROQ_API_KEY
+    async function getActiveGroqModels(): Promise<string[]> {
+      const defaults = [
+        "openai/gpt-oss-120b",
+        "openai/gpt-oss-20b",
+        "llama-3.3-70b-versatile",
+        "llama-3.1-8b-instant",
+        "qwen/qwen3-32b",
+      ];
+      try {
+        const res = await fetch("https://api.groq.com/openai/v1/models", {
+          headers: { Authorization: `Bearer ${GROQ_API_KEY}` },
+        });
+        if (!res.ok) return defaults;
+        const json = await res.json();
+        const ids: string[] = (json?.data || [])
+          .map((m: any) => String(m?.id || ""))
+          .filter((id: string) =>
+            id &&
+            !/whisper|embed|guard|tts|audio|vision|safeguard|prompt-guard|orpheus/i.test(id)
+          );
+        if (ids.length === 0) return defaults;
+        // Prefer strong general-purpose chat models first
+        const preferred = defaults.filter((d) => ids.includes(d));
+        const rest = ids.filter((id) => !preferred.includes(id));
+        return [...preferred, ...rest].slice(0, 6);
+      } catch {
+        return defaults;
       }
-      const aiData = await aiRes.json();
-      let raw = aiData.choices?.[0]?.message?.content || "{}";
-      raw = raw.replace(/^```json\s*/i, "").replace(/^```\s*/i, "").replace(/```\s*$/i, "").trim();
-      JSON.parse(raw); // validate JSON
-      return raw;
+    }
+
+    // Helper to call Groq JSON API with automatic model discovery & fallback
+    async function callGroq(systemPrompt: string, userPrompt: string) {
+      const models = await getActiveGroqModels();
+      let lastErr = "AI service error";
+
+      for (const model of models) {
+        const aiRes = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${GROQ_API_KEY}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            model,
+            messages: [
+              { role: "system", content: systemPrompt },
+              { role: "user", content: userPrompt },
+            ],
+            response_format: { type: "json_object" },
+            temperature: 0.4,
+            max_tokens: 4096,
+          }),
+        });
+
+        if (aiRes.ok) {
+          const aiData = await aiRes.json();
+          let raw = aiData.choices?.[0]?.message?.content || "{}";
+          raw = raw.replace(/^```json\s*/i, "").replace(/^```\s*/i, "").replace(/```\s*$/i, "").trim();
+          JSON.parse(raw); // validate JSON
+          return raw;
+        }
+
+        if (aiRes.status === 429) {
+          throw new Error("Rate limit exceeded. Please try again in a moment.");
+        }
+
+        const t = await aiRes.text();
+        console.error(`Groq AI error (${model}):`, aiRes.status, t);
+        try {
+          const parsed = JSON.parse(t);
+          lastErr = `Groq ${aiRes.status} (${model}): ${parsed?.error?.message || t.slice(0, 160)}`;
+        } catch {
+          lastErr = `Groq ${aiRes.status} (${model}): ${t.slice(0, 160)}`;
+        }
+
+        // If auth key is invalid, no point retrying another model
+        if (aiRes.status === 401 || aiRes.status === 403) {
+          throw new Error(lastErr);
+        }
+      }
+
+      throw new Error(lastErr);
     }
 
     // 1. Parse single entry into structured sections

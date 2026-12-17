@@ -90,7 +90,7 @@ function BehaviourBarChart({
               height={Math.max(barH, 0)}
               rx={6}
               ry={6}
-              fill="#1d4ed8"
+              fill="#ea580c"
             />
             <SvgText
               x={x + barW / 2}
@@ -173,9 +173,9 @@ function BehaviourRadarChart({
       })}
       <Polygon
         points={dataPoints}
-        fill="#3b82f6"
+        fill="#f97316"
         fillOpacity={0.22}
-        stroke="#1d4ed8"
+        stroke="#ea580c"
         strokeWidth={2}
       />
       {data.map((d, i) => {
@@ -187,7 +187,7 @@ function BehaviourRadarChart({
             cx={cx + r * Math.cos(a)}
             cy={cy + r * Math.sin(a)}
             r={3.5}
-            fill="#1d4ed8"
+            fill="#ea580c"
             stroke="#67e8f9"
             strokeWidth={1.2}
           />

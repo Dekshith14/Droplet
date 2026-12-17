@@ -30,7 +30,8 @@ import QuickLogForm from "@/features/dashboard/QuickLogForm";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
-import { buildFallbackDailyActions, saveEntryMeta, buildFallbackEntryMeta } from "@/lib/dropletMeta";
+import { buildFallbackDailyActions, saveEntryMeta, buildFallbackEntryMeta, getGoalCheckins, toggleGoalCheckin, getGoalFreezes, toggleGoalFreeze, type GoalCheckinsMap } from "@/lib/dropletMeta";
+import { ContributionGraph } from "@/components/ContributionGraph";
 
 export const Route = createFileRoute("/app/")({
   component: HomePage,
@@ -80,7 +81,7 @@ function HomePage() {
         .eq("user_id", user!.id)
         .order("entry_date", { ascending: false })
         .order("created_at", { ascending: false })
-        .limit(10);
+        .limit(200);
       if (error) throw error;
       return data;
     },
@@ -97,8 +98,31 @@ function HomePage() {
   const [selectedActions, setSelectedActions] = useState<Record<number, boolean>>({});
   const [loadingActions, setLoadingActions] = useState(false);
   const [loggingActions, setLoggingActions] = useState(false);
+  const [goalCheckins, setGoalCheckins] = useState<GoalCheckinsMap>(() => getGoalCheckins());
+  const [frozenDates, setFrozenDates] = useState<string[]>(() => getGoalFreezes());
 
-  const handle = profile?.display_name?.trim() || user?.email?.split("@")[0] || "there";
+  function handleToggleTodayGoal() {
+    const updated = toggleGoalCheckin(todayStr);
+    setGoalCheckins(updated);
+    const done = (updated[todayStr]?.length ?? 0) > 0;
+    toast.success(done ? "Daily goal checked in" : "Goal check-in removed");
+  }
+
+  function handleToggleFreezeDate(dateISO: string) {
+    const res = toggleGoalFreeze(dateISO);
+    if (res.limitReached) {
+      toast.error("Monthly freeze limit reached (2 grace days per month)");
+      return;
+    }
+    setFrozenDates(res.dates);
+    toast.success(res.added ? `Streak freeze applied (${dateISO})` : `Freeze removed (${dateISO})`);
+  }
+
+  const handle =
+    profile?.display_name?.trim() ||
+    (user?.user_metadata?.display_name as string | undefined)?.trim() ||
+    user?.email?.split("@")[0] ||
+    "there";
   const quote = QUOTES[new Date().getDate() % QUOTES.length];
 
   async function fetchDailyActions() {
@@ -223,6 +247,15 @@ function HomePage() {
           </div>
         </div>
       )}
+
+      <ContributionGraph
+        entries={recentEntries ?? []}
+        goalCheckins={goalCheckins}
+        frozenDates={frozenDates}
+        onToggleTodayGoal={handleToggleTodayGoal}
+        onToggleFreezeDate={handleToggleFreezeDate}
+        todayCheckedIn={(goalCheckins[todayStr]?.length ?? 0) > 0}
+      />
 
       {/* 2-slide Tip & For Today Carousel */}
       <div className="space-y-2.5">

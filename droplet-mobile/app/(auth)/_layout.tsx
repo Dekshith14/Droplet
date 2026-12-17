@@ -8,7 +8,7 @@ export default function AuthLayout() {
   if (loading) {
     return (
       <View className="flex-1 items-center justify-center bg-background">
-        <ActivityIndicator size="large" color="#1d4ed8" />
+        <ActivityIndicator size="large" color="#ea580c" />
       </View>
     );
   }

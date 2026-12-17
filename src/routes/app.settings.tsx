@@ -1,5 +1,5 @@
 import { createFileRoute, useSearch } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useAuth } from "@/lib/auth";
 import { useTheme } from "@/lib/theme";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -49,6 +49,7 @@ import {
   Archive,
   Pencil,
   Ban,
+  Bell,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -56,11 +57,19 @@ import {
   DEFAULT_BEHAVIOURS,
   TARGET_STATUS_META,
   type TargetStatus,
+  type GoalReminderSchedule,
   loadArchivedBehaviours,
   loadTargetStatuses,
   saveTargetStatus,
   toggleArchivedBehaviour,
+  getGoalReminders,
+  saveGoalReminder,
+  removeGoalReminder,
 } from "@/lib/dropletMeta";
+import {
+  requestWebNotificationPermission,
+  sendTestWebNotification,
+} from "@/lib/notifications";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -150,6 +159,9 @@ function TargetsTab() {
   const [timeframe, setTimeframe] = useState("");
   const [editingTarget, setEditingTarget] = useState<any | null>(null);
   const [statuses, setStatuses] = useState<Record<string, TargetStatus>>(() => loadTargetStatuses());
+  const [reminders, setReminders] = useState<Record<string, GoalReminderSchedule>>(() => getGoalReminders());
+  const [reminderEnabled, setReminderEnabled] = useState(true);
+  const [reminderTime, setReminderTime] = useState("19:00");
 
   function setStatus(id: string, status: TargetStatus) {
     saveTargetStatus(id, status);
@@ -173,10 +185,12 @@ function TargetsTab() {
 
   const reset = () => {
     setTitle(""); setDescription(""); setTimeframe(""); setType("annual_goal"); setMode("type");
+    setReminderEnabled(true); setReminderTime("19:00");
   };
 
   const add = useMutation({
     mutationFn: async () => {
+      let targetId = editingTarget?.id as string | undefined;
       if (editingTarget) {
         const { error } = await supabase
           .from("targets")
@@ -188,16 +202,34 @@ function TargetsTab() {
           })
           .eq("id", editingTarget.id);
         if (error) throw error;
-        return;
+      } else {
+        const { data: inserted, error } = await supabase
+          .from("targets")
+          .insert({
+            user_id: user!.id,
+            type: type as any,
+            title: title.trim(),
+            description: description.trim() || null,
+            timeframe: timeframe.trim() || null,
+          })
+          .select("id")
+          .single();
+        if (error) throw error;
+        targetId = inserted?.id;
       }
-      const { error } = await supabase.from("targets").insert({
-        user_id: user!.id,
-        type: type as any,
-        title: title.trim(),
-        description: description.trim() || null,
-        timeframe: timeframe.trim() || null,
-      });
-      if (error) throw error;
+      if (targetId) {
+        const cleanTime = /^\d{2}:\d{2}$/.test(reminderTime.trim()) ? reminderTime.trim() : "19:00";
+        const schedule: GoalReminderSchedule = {
+          goalId: targetId,
+          title: title.trim(),
+          time: cleanTime,
+          enabled: reminderEnabled,
+        };
+        setReminders(saveGoalReminder(schedule));
+        if (reminderEnabled) {
+          await requestWebNotificationPermission();
+        }
+      }
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["targets"] });
@@ -213,6 +245,7 @@ function TargetsTab() {
     mutationFn: async (id: string) => {
       const { error } = await supabase.from("targets").delete().eq("id", id);
       if (error) throw error;
+      setReminders(removeGoalReminder(id));
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["targets"] });
@@ -316,6 +349,30 @@ function TargetsTab() {
                 />
               </div>
 
+              <div className="rounded-xl border border-border bg-muted/30 p-3.5 space-y-2.5">
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <p className="text-sm font-medium">Daily goal reminder</p>
+                    <p className="text-xs text-muted-foreground">
+                      Alerts 10m, 5m, 2m, 1m before & at start time
+                    </p>
+                  </div>
+                  <Switch checked={reminderEnabled} onCheckedChange={setReminderEnabled} />
+                </div>
+                {reminderEnabled && (
+                  <div className="flex items-center gap-2 pt-1">
+                    <Label htmlFor="rem-time" className="text-xs text-muted-foreground">Time</Label>
+                    <Input
+                      id="rem-time"
+                      type="time"
+                      value={reminderTime}
+                      onChange={e => setReminderTime(e.target.value)}
+                      className="w-32 h-9 tabular-nums"
+                    />
+                  </div>
+                )}
+              </div>
+
               <DialogFooter>
                 <Button type="button" variant="outline" onClick={() => setOpen(false)} className="rounded-full">
                   Cancel
@@ -381,6 +438,9 @@ function TargetsTab() {
                       setType(t.type);
                       setDescription(t.description ?? "");
                       setTimeframe(t.timeframe ?? "");
+                      const rem = reminders[t.id];
+                      setReminderEnabled(rem ? rem.enabled : false);
+                      setReminderTime(rem?.time ?? "19:00");
                       setOpen(true);
                     }}
                   >
@@ -749,6 +809,27 @@ function useProfile() {
   const { user } = useAuth();
   const qc = useQueryClient();
 
+  const fallbackProfile = useMemo(
+    () => ({
+      id: "local-fallback",
+      user_id: user?.id ?? "",
+      display_name:
+        (user?.user_metadata?.display_name as string | undefined) ||
+        user?.email?.split("@")[0] ||
+        null,
+      job_title: (user?.user_metadata?.job_title as string | undefined) ?? null,
+      company: (user?.user_metadata?.company as string | undefined) ?? null,
+      input_language: "en",
+      output_language: "en",
+      recap_reminder_enabled: false,
+      recap_reminder_day: "friday",
+      recap_reminder_time: "18:00",
+      created_at: "",
+      updated_at: "",
+    }),
+    [user?.id, user?.email, user?.user_metadata]
+  );
+
   const query = useQuery({
     queryKey: ["profile", user?.id],
     queryFn: async () => {
@@ -757,19 +838,30 @@ function useProfile() {
         .select("*")
         .eq("user_id", user!.id)
         .maybeSingle();
-      if (error) throw error;
+      if (error) {
+        console.warn("profiles SELECT error:", error.message);
+        return fallbackProfile;
+      }
       if (!data) {
         const { data: created, error: insertError } = await supabase
           .from("profiles")
-          .insert({ user_id: user!.id })
+          .insert({
+            user_id: user!.id,
+            display_name:
+              (user?.user_metadata?.display_name as string | undefined) ?? null,
+          })
           .select()
-          .single();
-        if (insertError) throw insertError;
+          .maybeSingle();
+        if (insertError || !created) {
+          console.warn("profiles INSERT error:", insertError?.message);
+          return fallbackProfile;
+        }
         return created;
       }
       return data;
     },
     enabled: !!user,
+    retry: false,
   });
 
   const update = useMutation({
@@ -783,24 +875,59 @@ function useProfile() {
       recap_reminder_day: string;
       recap_reminder_time: string;
     }>) => {
-      const { error } = await supabase
+      // Persist name/job/company to auth metadata so it survives even if profiles RLS blocks writes
+      if (
+        patch.display_name !== undefined ||
+        patch.job_title !== undefined ||
+        patch.company !== undefined
+      ) {
+        await supabase.auth.updateUser({
+          data: {
+            ...(patch.display_name !== undefined ? { display_name: patch.display_name } : {}),
+            ...(patch.job_title !== undefined ? { job_title: patch.job_title } : {}),
+            ...(patch.company !== undefined ? { company: patch.company } : {}),
+          },
+        });
+      }
+
+      const { data: existing } = await supabase
         .from("profiles")
-        .update(patch)
-        .eq("user_id", user!.id);
-      if (error) throw error;
+        .select("id")
+        .eq("user_id", user!.id)
+        .maybeSingle();
+
+      if (existing) {
+        const { error } = await supabase
+          .from("profiles")
+          .update(patch)
+          .eq("user_id", user!.id);
+        if (error) console.warn("profiles UPDATE error:", error.message);
+      } else {
+        const { error } = await supabase
+          .from("profiles")
+          .insert({ user_id: user!.id, ...patch });
+        if (error) console.warn("profiles INSERT error:", error.message);
+      }
+      return patch;
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["profile"] }),
-    onError: (e: any) => toast.error(e.message ?? "Failed"),
+    onSuccess: (patch) => {
+      qc.setQueryData(["profile", user?.id], (old: any) => ({
+        ...(old ?? fallbackProfile),
+        ...patch,
+      }));
+    },
+    onError: (e: any) => toast.error(e.message ?? "Failed to update profile"),
   });
 
-  return { ...query, update };
+  return { ...query, data: query.data ?? (user ? fallbackProfile : undefined), update };
 }
 
 function PreferencesTab() {
   const { theme, toggle } = useTheme();
-  const { data: profile, update } = useProfile();
+  const { data: profile, isLoading, update } = useProfile();
 
-  if (!profile) return <Skeleton className="h-64 rounded-2xl" />;
+  if (isLoading && !profile) return <Skeleton className="h-64 rounded-2xl" />;
+  if (!profile) return null;
 
   const formatTime = (t: string) => {
     const [h, m] = t.split(":");
@@ -876,6 +1003,27 @@ function PreferencesTab() {
           </Button>
         </div>
       </div>
+
+      <div className="rounded-2xl border border-border bg-card p-5 shadow-soft">
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <p className="font-serif text-lg font-bold">Goal notifications</p>
+            <p className="text-sm text-muted-foreground">Test browser reminders for your scheduled goals.</p>
+          </div>
+          <Button
+            variant="outline"
+            size="sm"
+            className="rounded-full"
+            onClick={async () => {
+              const ok = await sendTestWebNotification();
+              if (ok) toast.success("Test notification triggered");
+              else toast.error("Enable notifications in your browser settings");
+            }}
+          >
+            <Bell className="mr-1.5 h-3.5 w-3.5" /> Test notification
+          </Button>
+        </div>
+      </div>
     </div>
   );
 }
@@ -898,7 +1046,7 @@ function ProfileTab() {
       setJob(profile.job_title ?? "");
       setCo(profile.company ?? "");
     }
-  }, [profile, user]);
+  }, [profile?.id, profile?.display_name, profile?.job_title, profile?.company, user?.email]);
 
   // AI usage = number of reviews generated this week
   useEffect(() => {

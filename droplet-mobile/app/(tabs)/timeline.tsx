@@ -105,7 +105,7 @@ export default function TimelineScreen() {
           >
             <Calendar
               size={14}
-              color={presetDays !== null ? "#1d4ed8" : "#334155"}
+              color={presetDays !== null ? "#ea580c" : "#334155"}
               strokeWidth={1.8}
             />
             <Text

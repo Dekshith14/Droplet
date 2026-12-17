@@ -6,7 +6,7 @@ import { useAuth } from "@/lib/auth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { ChevronLeft, Copy, Download, Plus, Sparkles, Trash2 } from "lucide-react";
+import { ChevronLeft, Copy, Download, Mail, MessageSquare, Plus, Sparkles, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import {
   DRAFT_FORMATS,
@@ -18,6 +18,7 @@ import {
   loadSavedDrafts,
   saveDraftDoc,
 } from "@/lib/dropletMeta";
+import { draftToSlack, draftToEmail } from "@/lib/exportFormatters";
 
 export const Route = createFileRoute("/app/review")({
   component: ReviewWizardPage,
@@ -183,7 +184,7 @@ function ReviewWizardPage() {
           <ChevronLeft className="h-4 w-4" /> Back
         </Link>
         {doc && (
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <Button
               variant="outline"
               size="sm"
@@ -197,6 +198,30 @@ function ReviewWizardPage() {
             </Button>
             <Button variant="outline" size="sm" className="rounded-full" onClick={() => downloadMd(doc)}>
               <Download className="mr-1 h-3.5 w-3.5" /> Download
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              className="rounded-full"
+              onClick={async () => {
+                await navigator.clipboard.writeText(draftToSlack(doc));
+                toast.success("Copied for Slack");
+              }}
+            >
+              <MessageSquare className="mr-1 h-3.5 w-3.5" /> Slack
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              className="rounded-full"
+              onClick={async () => {
+                const { subject, body } = draftToEmail(doc);
+                await navigator.clipboard.writeText(`Subject: ${subject}\n\n${body}`);
+                window.location.href = `mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+                toast.success("Email snippet copied");
+              }}
+            >
+              <Mail className="mr-1 h-3.5 w-3.5" /> Email
             </Button>
           </div>
         )}

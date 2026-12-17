@@ -417,3 +417,108 @@ export function buildFallbackRecap(
     date_range: { start, end },
   };
 }
+
+export interface GoalReminderSchedule {
+  goalId: string;
+  title: string;
+  time: string; // "HH:MM" 24-hour format
+  enabled: boolean;
+}
+
+export type GoalCheckinsMap = Record<string, string[]>;
+
+const GOAL_REMINDERS_KEY = "droplet-goal-reminders-v1";
+const GOAL_CHECKINS_KEY = "droplet-goal-checkins-v1";
+
+export async function getGoalReminders(): Promise<Record<string, GoalReminderSchedule>> {
+  try {
+    const raw = await AsyncStorage.getItem(GOAL_REMINDERS_KEY);
+    return raw ? (JSON.parse(raw) as Record<string, GoalReminderSchedule>) : {};
+  } catch {
+    return {};
+  }
+}
+
+export async function saveGoalReminder(
+  reminder: GoalReminderSchedule
+): Promise<Record<string, GoalReminderSchedule>> {
+  const all = await getGoalReminders();
+  all[reminder.goalId] = reminder;
+  await AsyncStorage.setItem(GOAL_REMINDERS_KEY, JSON.stringify(all));
+  return all;
+}
+
+export async function removeGoalReminder(
+  goalId: string
+): Promise<Record<string, GoalReminderSchedule>> {
+  const all = await getGoalReminders();
+  delete all[goalId];
+  await AsyncStorage.setItem(GOAL_REMINDERS_KEY, JSON.stringify(all));
+  return all;
+}
+
+export async function getGoalCheckins(): Promise<GoalCheckinsMap> {
+  try {
+    const raw = await AsyncStorage.getItem(GOAL_CHECKINS_KEY);
+    return raw ? (JSON.parse(raw) as GoalCheckinsMap) : {};
+  } catch {
+    return {};
+  }
+}
+
+export async function toggleGoalCheckin(
+  dateISO: string,
+  goalId: string = "__daily__"
+): Promise<GoalCheckinsMap> {
+  const all = await getGoalCheckins();
+  const list = Array.isArray(all[dateISO]) ? [...all[dateISO]] : [];
+  const idx = list.indexOf(goalId);
+  if (idx >= 0) {
+    list.splice(idx, 1);
+  } else {
+    list.push(goalId);
+  }
+  if (list.length === 0) {
+    delete all[dateISO];
+  } else {
+    all[dateISO] = list;
+  }
+  await AsyncStorage.setItem(GOAL_CHECKINS_KEY, JSON.stringify(all));
+  return all;
+}
+
+export const MAX_FREEZES_PER_MONTH = 2;
+const GOAL_FREEZES_KEY = "droplet-goal-freezes-v1";
+
+export async function getGoalFreezes(): Promise<string[]> {
+  try {
+    const raw = await AsyncStorage.getItem(GOAL_FREEZES_KEY);
+    return raw ? (JSON.parse(raw) as string[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function getRemainingFreezesForMonth(frozenDates: string[], monthYYYYMM: string): number {
+  const used = frozenDates.filter((d) => d.startsWith(monthYYYYMM)).length;
+  return Math.max(0, MAX_FREEZES_PER_MONTH - used);
+}
+
+export async function toggleGoalFreeze(
+  dateISO: string
+): Promise<{ dates: string[]; added: boolean; limitReached?: boolean }> {
+  const current = await getGoalFreezes();
+  const idx = current.indexOf(dateISO);
+  if (idx >= 0) {
+    const next = current.filter((d) => d !== dateISO);
+    await AsyncStorage.setItem(GOAL_FREEZES_KEY, JSON.stringify(next));
+    return { dates: next, added: false };
+  }
+  const monthPrefix = dateISO.slice(0, 7);
+  if (getRemainingFreezesForMonth(current, monthPrefix) <= 0) {
+    return { dates: current, added: false, limitReached: true };
+  }
+  const next = [...current, dateISO];
+  await AsyncStorage.setItem(GOAL_FREEZES_KEY, JSON.stringify(next));
+  return { dates: next, added: true };
+}

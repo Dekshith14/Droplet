@@ -5,6 +5,7 @@ import { Logo } from "@/components/Logo";
 import { Drawer, DrawerContent, DrawerHeader, DrawerTitle, DrawerFooter } from "@/components/ui/drawer";
 import { Clock, RotateCcw, Activity, Settings, Mic } from "lucide-react";
 import QuickLogForm from "@/features/dashboard/QuickLogForm";
+import { checkAndFireDueWebReminders } from "@/lib/notifications";
 
 export const Route = createFileRoute("/app")({
   component: AppShell,
@@ -27,6 +28,13 @@ function AppShell() {
   useEffect(() => {
     if (!loading && !user) nav({ to: "/login", replace: true });
   }, [loading, nav, user]);
+
+  useEffect(() => {
+    if (!user) return;
+    checkAndFireDueWebReminders();
+    const id = window.setInterval(() => checkAndFireDueWebReminders(), 20000);
+    return () => window.clearInterval(id);
+  }, [user]);
 
   if (loading || !user) {
     return (

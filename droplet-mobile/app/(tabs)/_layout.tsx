@@ -40,11 +40,11 @@ function TabButton({
   const isHome = routeName === "index";
   const iconColor = isFocused
     ? isDark
-      ? "#f8fafc"
-      : "#0f172a"
+      ? "#fafaf9"
+      : "#1c1917"
     : isDark
-    ? "#94a3b8"
-    : "#64748b";
+    ? "#a8a29e"
+    : "#78716c";
 
   return (
     <Animated.View style={[{ flex: 1 }, animatedStyle]}>
@@ -156,9 +156,9 @@ function CustomTabBar({ state, descriptors, navigation }: any) {
             right: 0,
             bottom: 0,
             height: safeBottom,
-            backgroundColor: isDark ? "#0b1120" : "#f8fafc",
+            backgroundColor: isDark ? "#12100e" : "#fffdf9",
             borderTopWidth: 1,
-            borderTopColor: isDark ? "rgba(38, 51, 74, 0.9)" : "rgba(226, 232, 240, 0.85)",
+            borderTopColor: isDark ? "rgba(46, 40, 36, 0.9)" : "rgba(243, 232, 220, 0.85)",
           }}
         />
       )}
@@ -169,7 +169,7 @@ function CustomTabBar({ state, descriptors, navigation }: any) {
         }}
         style={{
           height: TAB_BAR_HEIGHT,
-          shadowColor: "#0f172a",
+          shadowColor: "#1c1917",
           shadowOffset: { width: 0, height: 8 },
           shadowOpacity: isDark ? 0.28 : 0.08,
           shadowRadius: 20,
@@ -243,7 +243,7 @@ export default function TabsLayout() {
   if (loading) {
     return (
       <View className="flex-1 items-center justify-center bg-background">
-        <ActivityIndicator size="large" color="#1d4ed8" />
+        <ActivityIndicator size="large" color="#ea580c" />
       </View>
     );
   }

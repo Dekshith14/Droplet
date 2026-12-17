@@ -7,6 +7,7 @@ import {
   ActivityIndicator,
   Modal,
   Share,
+  Linking,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -34,12 +35,29 @@ import {
   Trash2,
   Check,
   TrendingUp,
+  Mail,
+  MessageSquare,
+  FileText,
 } from "lucide-react-native";
 import * as Clipboard from "expo-clipboard";
+import * as Print from "expo-print";
+import * as Sharing from "expo-sharing";
+import * as FileSystem from "expo-file-system/legacy";
 import Toast from "react-native-toast-message";
 import { useRouter } from "expo-router";
 import { ScreenHeader, CARD_SHADOW, useTabScrollPadding } from "@/components/ui";
-import { buildFallbackRecap, type StructuredRecap } from "@/lib/dropletMeta";
+import {
+  buildFallbackRecap,
+  getGoalCheckins,
+  getGoalFreezes,
+  type StructuredRecap,
+} from "@/lib/dropletMeta";
+import {
+  recapToSlack,
+  recapToEmail,
+  buildPerformanceReviewHtml,
+  buildPerformanceReviewMarkdown,
+} from "@/lib/exportFormatters";
 
 const DAYS = ["M", "T", "W", "T", "F", "S", "S"];
 
@@ -236,7 +254,7 @@ export default function RecapScreen() {
 
           {isLoading ? (
             <View className="h-16 items-center justify-center">
-              <ActivityIndicator color="#1d4ed8" />
+              <ActivityIndicator color="#ea580c" />
             </View>
           ) : (
             <>
@@ -352,6 +370,33 @@ export default function RecapScreen() {
               </View>
             </View>
 
+            {/* 1-Click Manager Check-in Export */}
+            <View className="flex-row gap-2">
+              <Pressable
+                onPress={async () => {
+                  await Clipboard.setStringAsync(recapToSlack(recap));
+                  Toast.show({ type: "success", text1: "Copied for Slack" });
+                }}
+                className="flex-1 flex-row items-center justify-center gap-1.5 rounded-xl border border-border bg-muted/60 py-2"
+              >
+                <MessageSquare size={13} color="#ea580c" />
+                <Text className="text-[12px] font-medium text-foreground">Copy for Slack</Text>
+              </Pressable>
+              <Pressable
+                onPress={async () => {
+                  const { subject, body } = recapToEmail(recap);
+                  await Clipboard.setStringAsync(`Subject: ${subject}\n\n${body}`);
+                  const mailUrl = `mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+                  Linking.openURL(mailUrl).catch(() => {});
+                  Toast.show({ type: "success", text1: "Email snippet ready" });
+                }}
+                className="flex-1 flex-row items-center justify-center gap-1.5 rounded-xl border border-border bg-muted/60 py-2"
+              >
+                <Mail size={13} color="#ea580c" />
+                <Text className="text-[12px] font-medium text-foreground">Manager Email</Text>
+              </Pressable>
+            </View>
+
             <Text className="text-[14px] leading-relaxed text-foreground">
               {recap.narrative}
             </Text>
@@ -389,7 +434,7 @@ export default function RecapScreen() {
                   <View key={i} className="flex-row gap-2">
                     <Check
                       size={14}
-                      color="#1d4ed8"
+                      color="#ea580c"
                       style={{ marginTop: 2 }}
                     />
                     <Text className="flex-1 text-[13px] leading-snug text-foreground">
@@ -480,6 +525,95 @@ export default function RecapScreen() {
               >
                 <Text className="text-[13px] font-medium text-foreground">
                   Last 8 weeks
+                </Text>
+              </Pressable>
+            </View>
+          </View>
+
+          <View className="border-b border-border/70 p-4">
+            <View className="mb-3 flex-row items-center gap-2.5">
+              <FileText size={16} color="#ea580c" strokeWidth={1.75} />
+              <View className="flex-1">
+                <Text className="text-[14px] font-medium text-foreground">
+                  Performance review export
+                </Text>
+                <Text className="text-[12px] text-muted-foreground">
+                  Export Quarter or Year as PDF or Markdown
+                </Text>
+              </View>
+            </View>
+            <View className="flex-row gap-2">
+              <Pressable
+                onPress={async () => {
+                  try {
+                    const since = format(subWeeks(today, 13), "yyyy-MM-dd");
+                    const { data: ents } = await supabase
+                      .from("entries")
+                      .select("entry_date,category,content")
+                      .eq("user_id", user!.id)
+                      .gte("entry_date", since)
+                      .order("entry_date", { ascending: false });
+                    const [checkins, freezes] = await Promise.all([
+                      getGoalCheckins(),
+                      getGoalFreezes(),
+                    ]);
+                    const html = buildPerformanceReviewHtml({
+                      periodLabel: "Last Quarter (90 days)",
+                      userName:
+                        (user?.user_metadata?.display_name as string) ||
+                        user?.email?.split("@")[0] ||
+                        "Droplet User",
+                      entries: ents ?? [],
+                      goalCheckins: checkins,
+                      frozenDates: freezes,
+                    });
+                    const { uri } = await Print.printToFileAsync({ html });
+                    await Sharing.shareAsync(uri, { mimeType: "application/pdf" });
+                  } catch (e: any) {
+                    Toast.show({ type: "error", text1: e.message ?? "PDF export failed" });
+                  }
+                }}
+                className="h-10 flex-1 items-center justify-center rounded-xl border border-primary-border bg-primary-soft"
+              >
+                <Text className="text-[13px] font-semibold text-primary">
+                  Quarter PDF
+                </Text>
+              </Pressable>
+              <Pressable
+                onPress={async () => {
+                  try {
+                    const since = format(subWeeks(today, 52), "yyyy-MM-dd");
+                    const { data: ents } = await supabase
+                      .from("entries")
+                      .select("entry_date,category,content")
+                      .eq("user_id", user!.id)
+                      .gte("entry_date", since)
+                      .order("entry_date", { ascending: false });
+                    const [checkins, freezes] = await Promise.all([
+                      getGoalCheckins(),
+                      getGoalFreezes(),
+                    ]);
+                    const md = buildPerformanceReviewMarkdown({
+                      periodLabel: "Full Year (52 weeks)",
+                      userName:
+                        (user?.user_metadata?.display_name as string) ||
+                        user?.email?.split("@")[0] ||
+                        "Droplet User",
+                      entries: ents ?? [],
+                      goalCheckins: checkins,
+                      frozenDates: freezes,
+                    });
+                    const path = `${FileSystem.cacheDirectory}droplet-review-${format(today, "yyyy-MM-dd")}.md`;
+                    await FileSystem.writeAsStringAsync(path, md);
+                    await Sharing.shareAsync(path, { mimeType: "text/markdown" });
+                  } catch (e: any) {
+                    Toast.show({ type: "error", text1: e.message ?? "Markdown export failed" });
+                  }
+                }}
+                className="h-10 flex-1 items-center justify-center rounded-xl border border-border bg-background"
+              >
+                <Text className="text-[13px] font-medium text-foreground">
+                  Year Markdown
                 </Text>
               </Pressable>
             </View>

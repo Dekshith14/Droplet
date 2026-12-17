@@ -27,6 +27,23 @@ export const LATEST_ANDROID_APK_URL = "/downloads/droplet-latest.apk";
  */
 export const RELEASES: ReleaseEntry[] = [
   {
+    version: "v1.4.0",
+    date: "Dec 16, 2026",
+    title: "Sunkissed Orange identity, Goal Reminders & Consistency Graph",
+    summary:
+      "Refreshed the entire Web and Android experience with the new animated SVG flame-droplet logo and Sunkissed Orange palette, plus personalized multi-stage goal notifications and a GitHub-style consistency contribution graph.",
+    platforms: ["Android", "Web"],
+    apkUrl: LATEST_ANDROID_APK_URL,
+    apkSize: "Universal APK",
+    changes: [
+      { type: "Added", text: "Official animated SVG logo, freshly generated favicons, Android adaptive icons, and Sunkissed Orange theme across Web and Android." },
+      { type: "Added", text: "Multi-stage personalized goal notifications firing at 10m, 5m, 2m, 1m before, and at your scheduled goal time (Android native + Web Notification API)." },
+      { type: "Added", text: "GitHub-style Consistency Contribution Graph on Home tracking daily goals, daily entries, or both, with streaks and quick daily check-ins." },
+      { type: "Added", text: "Test goal notification trigger in Settings -> Preferences for instant verification." },
+      { type: "Improved", text: "Replaced all remaining Cobalt Blue and slate accents with warm paper (#fffdf9), dark obsidian (#12100e), and sunkissed orange (#ea580c) tokens." },
+    ],
+  },
+  {
     version: "v1.3.0",
     date: "Dec 15, 2026",
     title: "Full parity, AI entry analysis & new Cobalt Blue identity",

@@ -401,3 +401,119 @@ export function buildFallbackRecap(
     date_range: { start, end },
   };
 }
+
+export interface GoalReminderSchedule {
+  goalId: string;
+  title: string;
+  time: string; // "HH:MM" 24-hour format
+  enabled: boolean;
+}
+
+export type GoalCheckinsMap = Record<string, string[]>;
+
+const GOAL_REMINDERS_KEY = "droplet-goal-reminders-v1";
+const GOAL_CHECKINS_KEY = "droplet-goal-checkins-v1";
+
+export function getGoalReminders(): Record<string, GoalReminderSchedule> {
+  if (typeof window === "undefined") return {};
+  try {
+    const raw = localStorage.getItem(GOAL_REMINDERS_KEY);
+    return raw ? (JSON.parse(raw) as Record<string, GoalReminderSchedule>) : {};
+  } catch {
+    return {};
+  }
+}
+
+export function saveGoalReminder(
+  reminder: GoalReminderSchedule
+): Record<string, GoalReminderSchedule> {
+  const all = getGoalReminders();
+  all[reminder.goalId] = reminder;
+  if (typeof window !== "undefined") {
+    localStorage.setItem(GOAL_REMINDERS_KEY, JSON.stringify(all));
+  }
+  return all;
+}
+
+export function removeGoalReminder(goalId: string): Record<string, GoalReminderSchedule> {
+  const all = getGoalReminders();
+  delete all[goalId];
+  if (typeof window !== "undefined") {
+    localStorage.setItem(GOAL_REMINDERS_KEY, JSON.stringify(all));
+  }
+  return all;
+}
+
+export function getGoalCheckins(): GoalCheckinsMap {
+  if (typeof window === "undefined") return {};
+  try {
+    const raw = localStorage.getItem(GOAL_CHECKINS_KEY);
+    return raw ? (JSON.parse(raw) as GoalCheckinsMap) : {};
+  } catch {
+    return {};
+  }
+}
+
+export function toggleGoalCheckin(
+  dateISO: string,
+  goalId: string = "__daily__"
+): GoalCheckinsMap {
+  const all = getGoalCheckins();
+  const list = Array.isArray(all[dateISO]) ? [...all[dateISO]] : [];
+  const idx = list.indexOf(goalId);
+  if (idx >= 0) {
+    list.splice(idx, 1);
+  } else {
+    list.push(goalId);
+  }
+  if (list.length === 0) {
+    delete all[dateISO];
+  } else {
+    all[dateISO] = list;
+  }
+  if (typeof window !== "undefined") {
+    localStorage.setItem(GOAL_CHECKINS_KEY, JSON.stringify(all));
+  }
+  return all;
+}
+
+export const MAX_FREEZES_PER_MONTH = 2;
+const GOAL_FREEZES_KEY = "droplet-goal-freezes-v1";
+
+export function getGoalFreezes(): string[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = localStorage.getItem(GOAL_FREEZES_KEY);
+    return raw ? (JSON.parse(raw) as string[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function getRemainingFreezesForMonth(frozenDates: string[], monthYYYYMM: string): number {
+  const used = frozenDates.filter((d) => d.startsWith(monthYYYYMM)).length;
+  return Math.max(0, MAX_FREEZES_PER_MONTH - used);
+}
+
+export function toggleGoalFreeze(
+  dateISO: string
+): { dates: string[]; added: boolean; limitReached?: boolean } {
+  const current = getGoalFreezes();
+  const idx = current.indexOf(dateISO);
+  if (idx >= 0) {
+    const next = current.filter((d) => d !== dateISO);
+    if (typeof window !== "undefined") {
+      localStorage.setItem(GOAL_FREEZES_KEY, JSON.stringify(next));
+    }
+    return { dates: next, added: false };
+  }
+  const monthPrefix = dateISO.slice(0, 7);
+  if (getRemainingFreezesForMonth(current, monthPrefix) <= 0) {
+    return { dates: current, added: false, limitReached: true };
+  }
+  const next = [...current, dateISO];
+  if (typeof window !== "undefined") {
+    localStorage.setItem(GOAL_FREEZES_KEY, JSON.stringify(next));
+  }
+  return { dates: next, added: true };
+}

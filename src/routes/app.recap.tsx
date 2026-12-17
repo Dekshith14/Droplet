@@ -17,11 +17,25 @@ import {
   Trash2,
   Check,
   TrendingUp,
+  Mail,
+  MessageSquare,
+  FileText,
 } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { toast } from "sonner";
-import { buildFallbackRecap, type StructuredRecap } from "@/lib/dropletMeta";
+import {
+  buildFallbackRecap,
+  getGoalCheckins,
+  getGoalFreezes,
+  type StructuredRecap,
+} from "@/lib/dropletMeta";
+import {
+  recapToSlack,
+  recapToEmail,
+  buildPerformanceReviewHtml,
+  buildPerformanceReviewMarkdown,
+} from "@/lib/exportFormatters";
 
 export const Route = createFileRoute("/app/recap")({
   component: RecapPage,
@@ -285,6 +299,30 @@ function RecapPage() {
               <Button variant="outline" size="sm" className="rounded-full" onClick={() => downloadRecap(recap)}>
                 <Download className="mr-1 h-3.5 w-3.5" /> TXT
               </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                className="rounded-full"
+                onClick={async () => {
+                  await navigator.clipboard.writeText(recapToSlack(recap));
+                  toast.success("Copied Slack check-in snippet");
+                }}
+              >
+                <MessageSquare className="mr-1 h-3.5 w-3.5" /> Slack
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                className="rounded-full"
+                onClick={async () => {
+                  const { subject, body } = recapToEmail(recap);
+                  await navigator.clipboard.writeText(`Subject: ${subject}\n\n${body}`);
+                  window.location.href = `mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+                  toast.success("Email snippet copied");
+                }}
+              >
+                <Mail className="mr-1 h-3.5 w-3.5" /> Email
+              </Button>
               {activeReviewId && (
                 <Button variant="outline" size="sm" className="rounded-full text-destructive" onClick={() => delReview.mutate(activeReviewId)}>
                   <Trash2 className="h-3.5 w-3.5" />
@@ -399,6 +437,92 @@ function RecapPage() {
               }
             >
               8 weeks
+            </Button>
+          </div>
+        </div>
+      </div>
+
+      {/* Performance Review Export (PDF & Markdown) */}
+      <div className="rounded-2xl border border-border bg-card p-5 shadow-soft">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
+              <FileText className="h-5 w-5" />
+            </div>
+            <div>
+              <p className="text-sm font-semibold">Performance review export</p>
+              <p className="text-xs text-muted-foreground">Export your Quarter or Full Year with Consistency Graph as PDF or Markdown.</p>
+            </div>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              className="rounded-full"
+              onClick={async () => {
+                const since = format(subWeeks(today, 13), "yyyy-MM-dd");
+                const { data: ents } = await supabase
+                  .from("entries")
+                  .select("entry_date,category,content")
+                  .eq("user_id", user!.id)
+                  .gte("entry_date", since)
+                  .order("entry_date", { ascending: false });
+                const html = buildPerformanceReviewHtml({
+                  periodLabel: "Last Quarter (90 days)",
+                  userName:
+                    (user?.user_metadata?.display_name as string) ||
+                    user?.email?.split("@")[0] ||
+                    "Droplet User",
+                  entries: ents ?? [],
+                  goalCheckins: getGoalCheckins(),
+                  frozenDates: getGoalFreezes(),
+                });
+                const win = window.open("", "_blank");
+                if (win) {
+                  win.document.write(html);
+                  win.document.close();
+                  win.focus();
+                  win.print();
+                } else {
+                  toast.error("Allow popups to print/save PDF");
+                }
+              }}
+            >
+              <FileText className="mr-1 h-3.5 w-3.5" /> Quarter PDF
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              className="rounded-full"
+              onClick={async () => {
+                const since = format(subWeeks(today, 52), "yyyy-MM-dd");
+                const { data: ents } = await supabase
+                  .from("entries")
+                  .select("entry_date,category,content")
+                  .eq("user_id", user!.id)
+                  .gte("entry_date", since)
+                  .order("entry_date", { ascending: false });
+                const md = buildPerformanceReviewMarkdown({
+                  periodLabel: "Full Year (52 weeks)",
+                  userName:
+                    (user?.user_metadata?.display_name as string) ||
+                    user?.email?.split("@")[0] ||
+                    "Droplet User",
+                  entries: ents ?? [],
+                  goalCheckins: getGoalCheckins(),
+                  frozenDates: getGoalFreezes(),
+                });
+                const blob = new Blob([md], { type: "text/markdown" });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement("a");
+                a.href = url;
+                a.download = `droplet-review-${format(today, "yyyy-MM-dd")}.md`;
+                a.click();
+                URL.revokeObjectURL(url);
+                toast.success("Downloaded Markdown review");
+              }}
+            >
+              <Download className="mr-1 h-3.5 w-3.5" /> Year .MD
             </Button>
           </div>
         </div>

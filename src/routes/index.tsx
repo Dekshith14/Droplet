@@ -141,7 +141,7 @@ function Landing() {
           className="pointer-events-none absolute inset-0 opacity-[0.4]"
           style={{
             backgroundImage:
-              "linear-gradient(to right, rgba(29, 78, 216, 0.06) 1px, transparent 1px), linear-gradient(to bottom, rgba(29, 78, 216, 0.06) 1px, transparent 1px)",
+              "linear-gradient(to right, rgba(234, 88, 12, 0.06) 1px, transparent 1px), linear-gradient(to bottom, rgba(234, 88, 12, 0.06) 1px, transparent 1px)",
             backgroundSize: "56px 56px",
           }}
           aria-hidden="true"
@@ -154,7 +154,7 @@ function Landing() {
               <span className="relative italic">
                 vibes
                 <span
-                  className="absolute -bottom-1 left-0 right-0 -z-10 h-2.5 rounded bg-[#67e8f9]/60"
+                  className="absolute -bottom-1 left-0 right-0 -z-10 h-2.5 rounded bg-[#ffc400]/55"
                   aria-hidden="true"
                 />
               </span>

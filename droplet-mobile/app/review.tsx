@@ -9,6 +9,7 @@ import {
   Share,
   KeyboardAvoidingView,
   Platform,
+  Linking,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -20,6 +21,8 @@ import {
   Plus,
   Sparkles,
   Trash2,
+  Mail,
+  MessageSquare,
 } from "lucide-react-native";
 import * as Clipboard from "expo-clipboard";
 import Toast from "react-native-toast-message";
@@ -35,6 +38,7 @@ import {
   loadSavedDrafts,
   saveDraftDoc,
 } from "@/lib/dropletMeta";
+import { draftToSlack, draftToEmail } from "@/lib/exportFormatters";
 import { CARD_SHADOW } from "@/components/ui";
 
 export default function ReviewScreen() {
@@ -205,6 +209,28 @@ export default function ReviewScreen() {
                 className="h-9 w-9 items-center justify-center rounded-xl border border-border bg-card"
               >
                 <Share2 size={15} color="#334155" />
+              </Pressable>
+              <Pressable
+                onPress={async () => {
+                  await Clipboard.setStringAsync(draftToSlack(doc));
+                  Toast.show({ type: "success", text1: "Copied for Slack" });
+                }}
+                className="h-9 w-9 items-center justify-center rounded-xl border border-border bg-card"
+              >
+                <MessageSquare size={15} color="#ea580c" />
+              </Pressable>
+              <Pressable
+                onPress={async () => {
+                  const { subject, body } = draftToEmail(doc);
+                  await Clipboard.setStringAsync(`Subject: ${subject}\n\n${body}`);
+                  Linking.openURL(
+                    `mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`
+                  ).catch(() => {});
+                  Toast.show({ type: "success", text1: "Email snippet ready" });
+                }}
+                className="h-9 w-9 items-center justify-center rounded-xl border border-border bg-card"
+              >
+                <Mail size={15} color="#ea580c" />
               </Pressable>
             </View>
           )}

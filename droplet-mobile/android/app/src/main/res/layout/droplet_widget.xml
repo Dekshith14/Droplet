@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+  android:id="@+id/widget_root"
+  android:layout_width="match_parent"
+  android:layout_height="match_parent"
+  android:background="@drawable/widget_bg"
+  android:gravity="center_vertical"
+  android:orientation="horizontal"
+  android:paddingHorizontal="14dp"
+  android:paddingVertical="10dp">
+
+  <LinearLayout
+    android:layout_width="0dp"
+    android:layout_height="wrap_content"
+    android:layout_weight="1"
+    android:orientation="vertical">
+
+    <TextView
+      android:id="@+id/widget_streak"
+      android:layout_width="wrap_content"
+      android:layout_height="wrap_content"
+      android:text="0d streak"
+      android:textColor="#1C1917"
+      android:textSize="15sp"
+      android:textStyle="bold" />
+
+    <TextView
+      android:id="@+id/widget_status"
+      android:layout_width="wrap_content"
+      android:layout_height="wrap_content"
+      android:layout_marginTop="2dp"
+      android:text="Tap Mic or + to log"
+      android:textColor="#78716C"
+      android:textSize="11sp" />
+
+    <LinearLayout
+      android:layout_width="wrap_content"
+      android:layout_height="wrap_content"
+      android:layout_marginTop="6dp"
+      android:orientation="horizontal">
+      <ImageView android:id="@+id/sq_0" android:layout_width="11dp" android:layout_height="11dp" android:layout_marginEnd="3dp" android:background="#F5EBE0" />
+      <ImageView android:id="@+id/sq_1" android:layout_width="11dp" android:layout_height="11dp" android:layout_marginEnd="3dp" android:background="#F5EBE0" />
+      <ImageView android:id="@+id/sq_2" android:layout_width="11dp" android:layout_height="11dp" android:layout_marginEnd="3dp" android:background="#F5EBE0" />
+      <ImageView android:id="@+id/sq_3" android:layout_width="11dp" android:layout_height="11dp" android:layout_marginEnd="3dp" android:background="#F5EBE0" />
+      <ImageView android:id="@+id/sq_4" android:layout_width="11dp" android:layout_height="11dp" android:layout_marginEnd="3dp" android:background="#F5EBE0" />
+      <ImageView android:id="@+id/sq_5" android:layout_width="11dp" android:layout_height="11dp" android:layout_marginEnd="3dp" android:background="#F5EBE0" />
+      <ImageView android:id="@+id/sq_6" android:layout_width="11dp" android:layout_height="11dp" android:background="#F5EBE0" />
+    </LinearLayout>
+  </LinearLayout>
+
+  <LinearLayout
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:layout_marginStart="8dp"
+    android:orientation="horizontal">
+
+    <TextView
+      android:id="@+id/widget_btn_mic"
+      android:layout_width="wrap_content"
+      android:layout_height="36dp"
+      android:layout_marginEnd="6dp"
+      android:background="@drawable/widget_btn_primary"
+      android:gravity="center"
+      android:paddingHorizontal="12dp"
+      android:text="Mic"
+      android:textColor="#FFFFFF"
+      android:textSize="12sp"
+      android:textStyle="bold" />
+
+    <TextView
+      android:id="@+id/widget_btn_log"
+      android:layout_width="36dp"
+      android:layout_height="36dp"
+      android:background="@drawable/widget_btn_soft"
+      android:gravity="center"
+      android:text="+"
+      android:textColor="#EA580C"
+      android:textSize="16sp"
+      android:textStyle="bold" />
+  </LinearLayout>
+
+</LinearLayout>
