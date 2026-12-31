@@ -94,6 +94,12 @@ export function PublicHeader({
 
         <nav className="hidden items-center gap-8 type-meta md:flex">
           <a
+            href="/#workspaces"
+            className="text-muted-foreground transition-colors hover:text-foreground"
+          >
+            Workspaces
+          </a>
+          <a
             href="/#download"
             className="text-muted-foreground transition-colors hover:text-foreground"
           >
@@ -160,6 +166,13 @@ export function PublicHeader({
       {menuOpen && (
         <div className="glass-elevated mx-auto mt-2 max-w-7xl rounded-2xl p-4 md:hidden">
           <nav className="flex flex-col gap-2 type-meta">
+            <a
+              href="/#workspaces"
+              onClick={() => setMenuOpen(false)}
+              className="rounded-xl px-4 py-2.5 text-foreground hover:bg-muted/60"
+            >
+              Workspaces
+            </a>
             <a
               href="/#download"
               onClick={() => setMenuOpen(false)}
