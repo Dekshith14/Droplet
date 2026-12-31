@@ -37,24 +37,22 @@ import {
   Bell,
 } from "lucide-react-native";
 import Toast from "react-native-toast-message";
-import { ScreenHeader, CARD_SHADOW, useTabScrollPadding } from "@/components/ui";
+import {
+  AmbientHeroGlow,
+  ScreenHeader,
+  useGlassStyles,
+  useTabScrollPadding,
+} from "@/components/ui";
 import {
   DEFAULT_BEHAVIOURS,
   type TargetStatus,
-  type GoalReminderSchedule,
   loadArchivedBehaviours,
   loadTargetStatuses,
   saveTargetStatus,
   toggleArchivedBehaviour,
-  getGoalReminders,
-  saveGoalReminder,
-  removeGoalReminder,
+  clearAllGoalMeta,
 } from "@/lib/dropletMeta";
-import {
-  scheduleGoalReminders,
-  cancelGoalReminders,
-  sendTestNotification,
-} from "@/lib/notifications";
+import * as Notifications from "expo-notifications";
 
 const TABS = [
   "Targets",
@@ -108,15 +106,16 @@ export default function SettingsScreen() {
   const scrollBottomPad = useTabScrollPadding();
 
   return (
-    <SafeAreaView className="flex-1 bg-background" edges={["top"]}>
+    <View className="flex-1 bg-background">
+      <AmbientHeroGlow height={280} />
       <ScreenHeader title="Settings" />
 
       {/* Segmented horizontal tabs */}
-      <View className="border-b border-border bg-background">
+      <View className="border-b border-border/60">
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
-          contentContainerStyle={{ paddingHorizontal: 20, paddingVertical: 12, gap: 8 }}
+          contentContainerStyle={{ paddingHorizontal: 16, paddingVertical: 12, gap: 8 }}
         >
           {TABS.map((t) => {
             const active = tab === t;
@@ -124,10 +123,10 @@ export default function SettingsScreen() {
               <Pressable
                 key={t}
                 onPress={() => setTab(t)}
-                className={`h-9 items-center justify-center rounded-xl border px-3.5 ${
+                className={`h-10 items-center justify-center rounded-xl border px-4 ${
                   active
                     ? "border-foreground bg-foreground"
-                    : "border-border bg-card"
+                    : "border-border bg-card/85"
                 }`}
               >
                 <Text
@@ -146,7 +145,7 @@ export default function SettingsScreen() {
       <ScrollView
         className="flex-1"
         contentContainerStyle={{
-          paddingHorizontal: 20,
+          paddingHorizontal: 16,
           paddingTop: 16,
           paddingBottom: scrollBottomPad,
         }}
@@ -166,7 +165,7 @@ export default function SettingsScreen() {
               { text: "Sign out", style: "destructive", onPress: signOut },
             ]);
           }}
-          className="mt-8 h-12 flex-row items-center justify-center gap-2 rounded-xl border border-destructive-border bg-destructive-soft active:opacity-85"
+          className="mt-8 h-12 flex-row items-center justify-center gap-2 rounded-2xl border border-destructive-border bg-destructive-soft active:opacity-85"
         >
           <LogOut size={16} color="#dc2626" strokeWidth={1.8} />
           <Text className="text-[14px] font-semibold text-destructive">
@@ -174,7 +173,7 @@ export default function SettingsScreen() {
           </Text>
         </Pressable>
       </ScrollView>
-    </SafeAreaView>
+    </View>
   );
 }
 
@@ -185,6 +184,7 @@ export default function SettingsScreen() {
 function TargetsTab() {
   const { user } = useAuth();
   const qc = useQueryClient();
+  const { panel } = useGlassStyles();
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<any | null>(null);
   const [title, setTitle] = useState("");
@@ -192,14 +192,10 @@ function TargetsTab() {
   const [timeframe, setTimeframe] = useState("");
   const [type, setType] = useState("annual_goal");
   const [statuses, setStatuses] = useState<Record<string, TargetStatus>>({});
-  const [reminders, setReminders] = useState<Record<string, GoalReminderSchedule>>({});
-  const [reminderEnabled, setReminderEnabled] = useState(true);
-  const [reminderTime, setReminderTime] = useState("19:00");
 
   useEffect(() => {
     loadTargetStatuses().then(setStatuses);
-    getGoalReminders().then(setReminders);
-  }, []);
+  }, [user?.id]);
 
   const { data, isLoading } = useQuery({
     queryKey: ["targets", user?.id],
@@ -221,8 +217,6 @@ function TargetsTab() {
     setDescription("");
     setTimeframe("");
     setType("annual_goal");
-    setReminderEnabled(true);
-    setReminderTime("19:00");
   };
 
   const save = useMutation({
@@ -233,7 +227,6 @@ function TargetsTab() {
         description: description.trim() || null,
         timeframe: timeframe.trim() || null,
       };
-      let targetId = editing?.id as string | undefined;
       if (editing) {
         const { error } = await supabase
           .from("targets")
@@ -241,37 +234,13 @@ function TargetsTab() {
           .eq("id", editing.id);
         if (error) throw error;
       } else {
-        const { data: inserted, error } = await supabase
+        const { error } = await supabase
           .from("targets")
           .insert({
             user_id: user!.id,
             ...payload,
-          })
-          .select("id")
-          .single();
-        if (error) throw error;
-        targetId = inserted?.id;
-      }
-      if (targetId) {
-        const cleanTime = /^\d{2}:\d{2}$/.test(reminderTime.trim())
-          ? reminderTime.trim()
-          : "19:00";
-        const schedule: GoalReminderSchedule = {
-          goalId: targetId,
-          title: payload.title,
-          time: cleanTime,
-          enabled: reminderEnabled,
-        };
-        const updated = await saveGoalReminder(schedule);
-        setReminders(updated);
-        const ok = await scheduleGoalReminders(schedule);
-        if (reminderEnabled && !ok) {
-          Toast.show({
-            type: "error",
-            text1: "Notifications permission denied",
-            text2: "Enable notifications for Droplet in Android settings.",
           });
-        }
+        if (error) throw error;
       }
     },
     onSuccess: () => {
@@ -288,8 +257,6 @@ function TargetsTab() {
     mutationFn: async (id: string) => {
       const { error } = await supabase.from("targets").delete().eq("id", id);
       if (error) throw error;
-      await cancelGoalReminders(id);
-      setReminders(await removeGoalReminder(id));
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["targets"] });
@@ -339,8 +306,8 @@ function TargetsTab() {
         return (
           <View
             key={t.id}
-            style={CARD_SHADOW}
-            className="gap-2.5 rounded-2xl border border-border bg-card p-4"
+            style={panel}
+            className="gap-3 rounded-2xl p-4"
           >
             <View className="flex-row items-start justify-between gap-2">
               <View className="flex-1">
@@ -361,14 +328,6 @@ function TargetsTab() {
                     <Text className="text-[11px] text-muted-foreground">
                       {t.timeframe}
                     </Text>
-                  ) : null}
-                  {reminders[t.id]?.enabled ? (
-                    <View className="flex-row items-center gap-1 rounded-md border border-primary-border bg-primary-soft px-2 py-0.5">
-                      <Bell size={10} color="#ea580c" />
-                      <Text className="text-[11px] font-medium text-primary tabular-nums">
-                        {reminders[t.id].time} · 10m/5m/2m/1m
-                      </Text>
-                    </View>
                   ) : null}
                 </View>
                 <Text className="text-[15px] font-semibold text-foreground">
@@ -397,9 +356,6 @@ function TargetsTab() {
                   setType(t.type);
                   setDescription(t.description ?? "");
                   setTimeframe(t.timeframe ?? "");
-                  const rem = reminders[t.id];
-                  setReminderEnabled(rem ? rem.enabled : false);
-                  setReminderTime(rem?.time ?? "19:00");
                   setOpen(true);
                 }}
                 className="flex-row items-center gap-1 rounded-lg border border-border bg-muted/60 px-2.5 py-1"
@@ -523,109 +479,6 @@ function TargetsTab() {
                   placeholderTextColor="#64748b"
                 />
               </View>
-              <View className="rounded-xl border border-border bg-card p-3.5 gap-2.5">
-                <View className="flex-row items-center justify-between">
-                  <View className="flex-1 pr-3">
-                    <Text className="text-[14px] font-semibold text-foreground">
-                      Daily goal reminder
-                    </Text>
-                    <Text className="mt-0.5 text-[12px] text-muted-foreground">
-                      Alerts 10m, 5m, 2m, 1m before & at start time
-                    </Text>
-                  </View>
-                  <Switch
-                    value={reminderEnabled}
-                    onValueChange={setReminderEnabled}
-                    trackColor={{ false: "#cbd5e1", true: "#ea580c" }}
-                    thumbColor="#ffffff"
-                  />
-                </View>
-                {reminderEnabled && (
-                  <View className="gap-3 border-t border-border/60 pt-2.5">
-                    <Text className="text-[12px] font-medium text-muted-foreground">
-                      Reminder time (24h)
-                    </Text>
-                    {(() => {
-                      const [hStr, mStr] = reminderTime.split(":");
-                      const hh = Math.min(23, Math.max(0, Number(hStr) || 0));
-                      const mm = Math.min(59, Math.max(0, Number(mStr) || 0));
-                      const setHM = (nextH: number, nextM: number) => {
-                        const wrappedH = ((nextH % 24) + 24) % 24;
-                        const wrappedM = ((nextM % 60) + 60) % 60;
-                        setReminderTime(
-                          `${String(wrappedH).padStart(2, "0")}:${String(wrappedM).padStart(2, "0")}`
-                        );
-                      };
-                      return (
-                        <View className="flex-row items-center gap-3">
-                          <View className="flex-1 flex-row items-center justify-between rounded-xl border border-border bg-background px-2.5 py-2">
-                            <Pressable
-                              onPress={() => setHM(hh - 1, mm)}
-                              hitSlop={8}
-                              className="h-8 w-8 items-center justify-center rounded-lg bg-muted"
-                            >
-                              <Text className="text-[16px] font-bold text-foreground">-</Text>
-                            </Pressable>
-                            <Text className="text-[16px] font-semibold text-foreground tabular-nums">
-                              {String(hh).padStart(2, "0")}h
-                            </Text>
-                            <Pressable
-                              onPress={() => setHM(hh + 1, mm)}
-                              hitSlop={8}
-                              className="h-8 w-8 items-center justify-center rounded-lg bg-muted"
-                            >
-                              <Text className="text-[16px] font-bold text-foreground">+</Text>
-                            </Pressable>
-                          </View>
-                          <Text className="text-[16px] font-bold text-muted-foreground">:</Text>
-                          <View className="flex-1 flex-row items-center justify-between rounded-xl border border-border bg-background px-2.5 py-2">
-                            <Pressable
-                              onPress={() => setHM(hh, mm - 5)}
-                              hitSlop={8}
-                              className="h-8 w-8 items-center justify-center rounded-lg bg-muted"
-                            >
-                              <Text className="text-[16px] font-bold text-foreground">-</Text>
-                            </Pressable>
-                            <Text className="text-[16px] font-semibold text-foreground tabular-nums">
-                              {String(mm).padStart(2, "0")}m
-                            </Text>
-                            <Pressable
-                              onPress={() => setHM(hh, mm + 5)}
-                              hitSlop={8}
-                              className="h-8 w-8 items-center justify-center rounded-lg bg-muted"
-                            >
-                              <Text className="text-[16px] font-bold text-foreground">+</Text>
-                            </Pressable>
-                          </View>
-                        </View>
-                      );
-                    })()}
-                    <View className="flex-row flex-wrap gap-1.5">
-                      {["07:00", "09:00", "18:00", "19:00", "20:00", "21:00"].map((preset) => (
-                        <Pressable
-                          key={preset}
-                          onPress={() => setReminderTime(preset)}
-                          className={`rounded-lg border px-2.5 py-1 ${
-                            reminderTime === preset
-                              ? "border-primary bg-primary"
-                              : "border-border bg-muted/60"
-                          }`}
-                        >
-                          <Text
-                            className={`text-[12px] tabular-nums ${
-                              reminderTime === preset
-                                ? "font-semibold text-white"
-                                : "text-foreground"
-                            }`}
-                          >
-                            {preset}
-                          </Text>
-                        </Pressable>
-                      ))}
-                    </View>
-                  </View>
-                )}
-              </View>
               <Pressable
                 onPress={() => save.mutate()}
                 disabled={!title.trim() || save.isPending}
@@ -650,6 +503,7 @@ function TargetsTab() {
 function BehavioursTab() {
   const { user } = useAuth();
   const qc = useQueryClient();
+  const { panel } = useGlassStyles();
   const [open, setOpen] = useState(false);
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [selectedDef, setSelectedDef] = useState<
@@ -735,8 +589,8 @@ function BehavioursTab() {
           <Pressable
             key={b.name}
             onPress={() => setSelectedDef(b)}
-            style={CARD_SHADOW}
-            className="rounded-2xl border border-border bg-card p-4 active:bg-muted/40"
+            style={panel}
+            className="rounded-2xl p-4 active:opacity-85"
           >
             <View className="flex-row items-center justify-between">
               <Text className="text-[14px] font-semibold text-foreground">
@@ -760,8 +614,8 @@ function BehavioursTab() {
         return (
           <View
             key={b.id}
-            style={CARD_SHADOW}
-            className="flex-row items-center justify-between gap-2 rounded-2xl border border-border bg-card p-4"
+            style={panel}
+            className="flex-row items-center justify-between gap-2 rounded-2xl p-4"
           >
             <View className="flex-1">
               <View className="flex-row items-center gap-2">
@@ -973,6 +827,7 @@ function BehavioursTab() {
 function TeamTab() {
   const { user } = useAuth();
   const qc = useQueryClient();
+  const { panel } = useGlassStyles();
   const [name, setName] = useState("");
   const [company, setCompany] = useState("");
 
@@ -1012,8 +867,8 @@ function TeamTab() {
   if (team) {
     return (
       <View
-        style={CARD_SHADOW}
-        className="rounded-2xl border border-border bg-card p-5"
+        style={panel}
+        className="rounded-3xl p-6"
       >
         <View className="flex-row items-center gap-3">
           <View className="h-11 w-11 items-center justify-center rounded-xl border border-border bg-muted">
@@ -1039,8 +894,8 @@ function TeamTab() {
 
   return (
     <View
-      style={CARD_SHADOW}
-      className="gap-4 rounded-2xl border border-border bg-card p-5"
+      style={panel}
+      className="gap-4 rounded-3xl p-6"
     >
       <View className="flex-row items-start gap-3">
         <View className="h-11 w-11 items-center justify-center rounded-xl border border-border bg-muted">
@@ -1101,6 +956,7 @@ function PreferencesTab() {
   const { user } = useAuth();
   const qc = useQueryClient();
   const { theme, toggle } = useTheme();
+  const { panel } = useGlassStyles();
 
   const meta = (user?.user_metadata ?? {}) as Record<string, any>;
 
@@ -1165,8 +1021,8 @@ function PreferencesTab() {
   });
 
   return (
-    <View className="gap-3">
-      <View style={CARD_SHADOW} className="rounded-2xl border border-border bg-card p-4">
+    <View className="gap-4">
+      <View style={panel} className="rounded-2xl p-4">
         <Text className="text-[15px] font-semibold text-foreground">
           Your language
         </Text>
@@ -1193,7 +1049,7 @@ function PreferencesTab() {
         </ScrollView>
       </View>
 
-      <View style={CARD_SHADOW} className="rounded-2xl border border-border bg-card p-4">
+      <View style={panel} className="rounded-2xl p-4">
         <Text className="text-[15px] font-semibold text-foreground">
           Output language
         </Text>
@@ -1220,68 +1076,9 @@ function PreferencesTab() {
         </ScrollView>
       </View>
 
-      <View style={CARD_SHADOW} className="rounded-2xl border border-border bg-card p-4">
-        <View className="flex-row items-center justify-between">
-          <View className="flex-1 pr-3">
-            <Text className="text-[15px] font-semibold text-foreground">
-              Weekly recap reminder
-            </Text>
-            <Text className="mt-0.5 text-[12px] text-muted-foreground">
-              Choose your preferred recap day & time
-            </Text>
-          </View>
-          <Switch
-            value={!!profile?.recap_reminder_enabled}
-            onValueChange={(v) => update.mutate({ recap_reminder_enabled: v })}
-            trackColor={{ false: "#cbd5e1", true: "#ea580c" }}
-            thumbColor="#ffffff"
-          />
-        </View>
-        {profile?.recap_reminder_enabled && (
-          <View className="mt-3 gap-2 border-t border-border/60 pt-3">
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
-              {DAYS.map((d) => {
-                const active = profile.recap_reminder_day === d;
-                return (
-                  <Pressable
-                    key={d}
-                    onPress={() => update.mutate({ recap_reminder_day: d })}
-                    className={`rounded-lg border px-2.5 py-1.5 ${
-                      active ? "border-foreground bg-foreground" : "border-border bg-muted/60"
-                    }`}
-                  >
-                    <Text className={`text-[12px] capitalize ${active ? "text-background font-semibold" : "text-foreground"}`}>
-                      {d.slice(0, 3)}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </ScrollView>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
-              {TIMES.map((t) => {
-                const active = profile.recap_reminder_time === t;
-                return (
-                  <Pressable
-                    key={t}
-                    onPress={() => update.mutate({ recap_reminder_time: t })}
-                    className={`rounded-lg border px-2.5 py-1.5 ${
-                      active ? "border-primary bg-primary" : "border-border bg-muted/60"
-                    }`}
-                  >
-                    <Text className={`text-[12px] ${active ? "text-white font-semibold" : "text-foreground"}`}>
-                      {t}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </ScrollView>
-          </View>
-        )}
-      </View>
-
       <View
-        style={CARD_SHADOW}
-        className="flex-row items-center justify-between rounded-2xl border border-border bg-card px-4 py-4"
+        style={panel}
+        className="flex-row items-center justify-between rounded-2xl p-4"
       >
         <View className="flex-1 pr-3">
           <Text className="text-[15px] font-semibold text-foreground">
@@ -1298,37 +1095,6 @@ function PreferencesTab() {
           thumbColor="#ffffff"
         />
       </View>
-
-      <View
-        style={CARD_SHADOW}
-        className="flex-row items-center justify-between rounded-2xl border border-border bg-card px-4 py-4"
-      >
-        <View className="flex-1 pr-3">
-          <Text className="text-[15px] font-semibold text-foreground">
-            Test goal notification
-          </Text>
-          <Text className="mt-0.5 text-[12px] text-muted-foreground">
-            Send a sample reminder in 2 seconds
-          </Text>
-        </View>
-        <Pressable
-          onPress={async () => {
-            const ok = await sendTestNotification();
-            if (ok) {
-              Toast.show({ type: "success", text1: "Test notification sent (2s)" });
-            } else {
-              Toast.show({
-                type: "error",
-                text1: "Permission needed",
-                text2: "Enable notifications for Droplet in settings.",
-              });
-            }
-          }}
-          className="rounded-xl border border-primary-border bg-primary-soft px-3.5 py-2"
-        >
-          <Text className="text-[13px] font-semibold text-primary">Send test</Text>
-        </Pressable>
-      </View>
     </View>
   );
 }
@@ -1340,6 +1106,7 @@ function PreferencesTab() {
 function ProfileTab() {
   const { user } = useAuth();
   const qc = useQueryClient();
+  const { panel, elevated } = useGlassStyles();
   const [editing, setEditing] = useState(false);
   const [aiUsage, setAiUsage] = useState(0);
 
@@ -1452,6 +1219,9 @@ function ProfileTab() {
               supabase.from("targets").delete().eq("user_id", user.id),
               supabase.from("behaviours").delete().eq("user_id", user.id),
               supabase.from("teams").delete().eq("owner_id", user.id),
+              supabase.from("profiles").delete().eq("user_id", user.id),
+              clearAllGoalMeta(),
+              Notifications.cancelAllScheduledNotificationsAsync(),
             ]);
             qc.invalidateQueries();
             Toast.show({ type: "success", text1: "Your data has been removed" });
@@ -1468,10 +1238,10 @@ function ProfileTab() {
   const usagePct = Math.min(100, (aiUsage / 10) * 100);
 
   return (
-    <View className="gap-3">
+    <View className="gap-4">
       <View
-        style={CARD_SHADOW}
-        className="items-center rounded-2xl border border-border bg-card p-6"
+        style={elevated}
+        className="items-center rounded-3xl p-6"
       >
         <View className="mb-4 h-20 w-20 items-center justify-center rounded-full bg-primary">
           <Text className="text-[28px] font-serif text-white">{initial}</Text>
@@ -1571,8 +1341,8 @@ function ProfileTab() {
 
       <Pressable
         onPress={changePassword}
-        style={CARD_SHADOW}
-        className="h-12 flex-row items-center gap-2.5 rounded-xl border border-border bg-card px-4"
+        style={panel}
+        className="h-12 flex-row items-center gap-3 rounded-2xl px-4"
       >
         <KeyRound size={16} color="#334155" />
         <Text className="text-[14px] font-medium text-foreground">
@@ -1582,8 +1352,7 @@ function ProfileTab() {
 
       <Pressable
         onPress={deleteMyData}
-        style={CARD_SHADOW}
-        className="h-12 flex-row items-center gap-2.5 rounded-xl border border-destructive-border bg-destructive-soft px-4"
+        className="h-12 flex-row items-center gap-3 rounded-2xl border border-destructive-border bg-destructive-soft px-4"
       >
         <Trash2 size={16} color="#dc2626" />
         <Text className="text-[14px] font-medium text-destructive">
@@ -1599,11 +1368,12 @@ function ProfileTab() {
 /* ------------------------------------------------------------------ */
 
 function HelpTab() {
+  const { panel } = useGlassStyles();
   return (
-    <View className="gap-3">
+    <View className="gap-4">
       <View
-        style={CARD_SHADOW}
-        className="gap-3 rounded-2xl border border-border bg-card p-5"
+        style={panel}
+        className="gap-4 rounded-3xl p-6"
       >
         <View className="flex-row items-start gap-3">
           <View className="h-10 w-10 items-center justify-center rounded-xl border border-border bg-muted">
@@ -1620,7 +1390,7 @@ function HelpTab() {
         </View>
         <Pressable
           onPress={() => Linking.openURL("mailto:hello@droplet.app")}
-          className="h-11 flex-row items-center justify-center gap-2 rounded-xl bg-primary"
+          className="h-12 flex-row items-center justify-center gap-2 rounded-2xl bg-primary"
         >
           <Mail size={15} color="#ffffff" />
           <Text className="text-[14px] font-semibold text-white">
@@ -1629,12 +1399,12 @@ function HelpTab() {
         </Pressable>
       </View>
 
-      <Text className="mt-1 px-0.5 text-[14px] font-semibold text-foreground">
+      <Text className="mt-2 px-1 text-[14px] font-semibold text-foreground">
         Quick tips
       </Text>
       <View
-        style={CARD_SHADOW}
-        className="overflow-hidden rounded-2xl border border-border bg-card"
+        style={panel}
+        className="overflow-hidden rounded-3xl"
       >
         {TIPS.map((t, i) => (
           <View

@@ -46,7 +46,7 @@ export async function requestWebNotificationPermission(): Promise<boolean> {
 }
 
 export async function sendTestWebNotification(
-  goalTitle = "Practise DSA everyday"
+  goalTitle = "Daily win check-in"
 ): Promise<boolean> {
   const ok = await requestWebNotificationPermission();
   if (!ok) return false;

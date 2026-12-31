@@ -1,60 +1,65 @@
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { useEffect, useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { format } from "date-fns";
-import { useAuth } from "@/lib/auth";
 import {
-  Mic,
-  Plus,
-  Lightbulb,
   ArrowRight,
+  Briefcase,
   CheckCircle2,
-  RefreshCw,
-  ListChecks,
-  Check,
+  Droplets,
+  Flame,
+  Moon,
+  Sparkles,
+  Sun,
+  Target,
+  Timer,
+  FileText,
 } from "lucide-react";
-import {
-  Drawer,
-  DrawerContent,
-  DrawerHeader,
-  DrawerTitle,
-  DrawerFooter,
-} from "@/components/ui/drawer";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { Button } from "@/components/ui/button";
-import QuickLogForm from "@/features/dashboard/QuickLogForm";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useAuth } from "@/lib/auth";
+import { useTheme } from "@/lib/theme";
+import { Logo } from "@/components/Logo";
 import { supabase } from "@/integrations/supabase/client";
-import { toast } from "sonner";
-import { buildFallbackDailyActions, saveEntryMeta, buildFallbackEntryMeta, getGoalCheckins, toggleGoalCheckin, getGoalFreezes, toggleGoalFreeze, type GoalCheckinsMap } from "@/lib/dropletMeta";
-import { ContributionGraph } from "@/components/ContributionGraph";
+import { usePersonalPlanner } from "@/hooks/usePersonalPlanner";
+import {
+  formatWater,
+  getTodayPersonalSummary,
+  todayISO,
+} from "@/lib/personalPlanner";
+import {
+  calculateGoalStreak,
+  getGoalCheckins,
+  getGoalFreezes,
+  hydrateGoalMetaFromUser,
+  type GoalCheckinsMap,
+} from "@/lib/dropletMeta";
 
 export const Route = createFileRoute("/app/")({
-  component: HomePage,
-  head: () => ({ meta: [{ title: "Today — Droplet" }] }),
+  component: DropletHomepageChooser,
+  head: () => ({ meta: [{ title: "Droplet — Choose your space" }] }),
 });
 
-const QUOTES = [
-  "Progress isn't always visible — but it's always happening.",
-  "Small wins compound into big stories.",
-  "Today's notes become tomorrow's evidence.",
-  "Every entry is a step forward.",
-  "Capture the moment — your future self will thank you.",
-];
-
-interface DailyAction {
-  title: string;
-  reason: string;
+function greetingByHour(): string {
+  const h = new Date().getHours();
+  if (h < 12) return "Good morning";
+  if (h < 17) return "Good afternoon";
+  return "Good evening";
 }
 
-function HomePage() {
+function DropletHomepageChooser() {
   const { user } = useAuth();
-  const qc = useQueryClient();
-  const navigate = useNavigate();
+  const { theme, toggle } = useTheme();
+  const isDark = theme === "dark";
+  const { state: personalState } = usePersonalPlanner();
+
+  const [goalCheckins, setGoalCheckins] = useState<GoalCheckinsMap>(() => getGoalCheckins());
+  const [frozenDates, setFrozenDates] = useState<string[]>(() => getGoalFreezes());
+
+  useEffect(() => {
+    if (!user?.user_metadata) return;
+    const hydrated = hydrateGoalMetaFromUser(user.user_metadata);
+    setGoalCheckins(hydrated.checkins);
+    setFrozenDates(hydrated.freezes);
+  }, [user?.id, user?.user_metadata]);
 
   const { data: profile } = useQuery({
     queryKey: ["profile", user?.id],
@@ -70,322 +75,226 @@ function HomePage() {
     enabled: !!user,
   });
 
-  const todayStr = format(new Date(), "yyyy-MM-dd");
-
-  const { data: recentEntries } = useQuery({
+  const { data: entries } = useQuery({
     queryKey: ["entries", user?.id],
     queryFn: async () => {
       const { data, error } = await supabase
         .from("entries")
-        .select("*")
+        .select("id, entry_date")
         .eq("user_id", user!.id)
         .order("entry_date", { ascending: false })
-        .order("created_at", { ascending: false })
-        .limit(200);
+        .limit(120);
       if (error) throw error;
       return data;
     },
     enabled: !!user,
   });
 
-  const todayEntry = recentEntries?.find((e) => e.entry_date === todayStr) ?? null;
-
-  const [recordOpen, setRecordOpen] = useState(false);
-  const [textOpen, setTextOpen] = useState(false);
-  const [slide, setSlide] = useState(0);
-  const [actionsOpen, setActionsOpen] = useState(false);
-  const [actions, setActions] = useState<DailyAction[]>([]);
-  const [selectedActions, setSelectedActions] = useState<Record<number, boolean>>({});
-  const [loadingActions, setLoadingActions] = useState(false);
-  const [loggingActions, setLoggingActions] = useState(false);
-  const [goalCheckins, setGoalCheckins] = useState<GoalCheckinsMap>(() => getGoalCheckins());
-  const [frozenDates, setFrozenDates] = useState<string[]>(() => getGoalFreezes());
-
-  function handleToggleTodayGoal() {
-    const updated = toggleGoalCheckin(todayStr);
-    setGoalCheckins(updated);
-    const done = (updated[todayStr]?.length ?? 0) > 0;
-    toast.success(done ? "Daily goal checked in" : "Goal check-in removed");
-  }
-
-  function handleToggleFreezeDate(dateISO: string) {
-    const res = toggleGoalFreeze(dateISO);
-    if (res.limitReached) {
-      toast.error("Monthly freeze limit reached (2 grace days per month)");
-      return;
-    }
-    setFrozenDates(res.dates);
-    toast.success(res.added ? `Streak freeze applied (${dateISO})` : `Freeze removed (${dateISO})`);
-  }
-
   const handle =
     profile?.display_name?.trim() ||
     (user?.user_metadata?.display_name as string | undefined)?.trim() ||
     user?.email?.split("@")[0] ||
     "there";
-  const quote = QUOTES[new Date().getDate() % QUOTES.length];
 
-  async function fetchDailyActions() {
-    setLoadingActions(true);
-    try {
-      const { data, error } = await supabase.functions.invoke("generate-review", {
-        body: { mode: "daily_actions" },
-      });
-      if (error || !data?.actions?.length) {
-        setActions(buildFallbackDailyActions((recentEntries ?? []).map((e) => e.content)));
-      } else {
-        setActions(data.actions.slice(0, 3));
-      }
-      setSelectedActions({});
-    } catch {
-      setActions(buildFallbackDailyActions((recentEntries ?? []).map((e) => e.content)));
-    } finally {
-      setLoadingActions(false);
-    }
-  }
+  const today = todayISO();
+  const personalSummary = useMemo(
+    () => getTodayPersonalSummary(personalState, today),
+    [personalState, today]
+  );
+  const personalStreak = useMemo(
+    () => calculateGoalStreak(goalCheckins, frozenDates),
+    [goalCheckins, frozenDates]
+  );
 
-  function openForToday() {
-    setActionsOpen(true);
-    if (actions.length === 0) fetchDailyActions();
-  }
-
-  async function logSelectedActions() {
-    const picked = actions.filter((_, i) => selectedActions[i]);
-    if (picked.length === 0 || !user) return;
-    setLoggingActions(true);
-    try {
-      const content = picked.map((a) => a.title).join("; ");
-      const { data: inserted, error } = await supabase
-        .from("entries")
-        .insert({
-          user_id: user.id,
-          content,
-          category: "delivery",
-          entry_date: todayStr,
-        })
-        .select()
-        .single();
-      if (error) throw error;
-      if (inserted) {
-        saveEntryMeta(inserted.id, {
-          ...buildFallbackEntryMeta(content, "delivery"),
-          source: "text",
-        });
-      }
-      qc.invalidateQueries({ queryKey: ["entries"] });
-      toast.success("Actions logged to today");
-      setActionsOpen(false);
-      setSelectedActions({});
-    } catch (e: any) {
-      toast.error(e.message ?? "Failed to log actions");
-    } finally {
-      setLoggingActions(false);
-    }
-  }
+  const proSummary = useMemo(() => {
+    const rows = entries ?? [];
+    const loggedToday = rows.some((e) => e.entry_date === today);
+    return { total: rows.length, loggedToday };
+  }, [entries, today]);
 
   return (
-    <div className="space-y-10">
-      <header className="text-center">
-        <p className="text-sm text-muted-foreground">{format(new Date(), "EEEE, MMMM d")}</p>
-        <h1 className="mt-2 font-serif text-4xl font-bold tracking-tight sm:text-5xl">
-          Hey, <span>{handle}</span>
-        </h1>
-      </header>
-
-      {todayEntry ? (
-        <div className="space-y-6 rounded-3xl border border-border bg-card p-8 text-center shadow-soft">
-          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-emerald-500/10 text-emerald-600">
-            <CheckCircle2 className="h-8 w-8" />
-          </div>
-          <div>
-            <h2 className="font-serif text-2xl font-bold">Entry confirmed</h2>
-            <p className="mt-1 text-sm text-muted-foreground">You're all set for today.</p>
-          </div>
-          <div className="flex flex-wrap justify-center gap-3">
-            <Button
-              variant="outline"
-              className="rounded-full"
-              onClick={() => navigate({ to: "/app/entry/$id", params: { id: todayEntry.id } })}
-            >
-              View / Edit
-            </Button>
-            <Button
-              className="rounded-full bg-primary text-primary-foreground"
-              onClick={() => setRecordOpen(true)}
-            >
-              <Mic className="mr-1.5 h-4 w-4" /> Record new
-            </Button>
-          </div>
-          <button
-            onClick={() => setTextOpen(true)}
-            className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground tap"
-          >
-            <Plus className="h-4 w-4" /> Add new text entry
-          </button>
-        </div>
-      ) : (
-        <div className="space-y-8 text-center">
-          <p className="mx-auto max-w-sm text-sm text-muted-foreground sm:text-base">{quote}</p>
-
-          <div className="flex flex-col items-center gap-3">
-            <button
-              onClick={() => setRecordOpen(true)}
-              aria-label="Record today"
-              className="relative flex h-24 w-24 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-elegant tap"
-            >
-              <span className="absolute inset-0 rounded-full bg-primary opacity-40 animate-pulse-ring" />
-              <Mic className="relative h-9 w-9" />
-            </button>
-            <p className="text-sm font-medium">Record today</p>
-
-            <button
-              onClick={() => setTextOpen(true)}
-              className="mt-2 inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground tap"
-            >
-              <Plus className="h-4 w-4" /> Quick text entry
-            </button>
-          </div>
-        </div>
-      )}
-
-      <ContributionGraph
-        entries={recentEntries ?? []}
-        goalCheckins={goalCheckins}
-        frozenDates={frozenDates}
-        onToggleTodayGoal={handleToggleTodayGoal}
-        onToggleFreezeDate={handleToggleFreezeDate}
-        todayCheckedIn={(goalCheckins[todayStr]?.length ?? 0) > 0}
-      />
-
-      {/* 2-slide Tip & For Today Carousel */}
-      <div className="space-y-2.5">
-        {slide === 0 ? (
-          <button
-            onClick={openForToday}
-            className="flex w-full items-center gap-3 rounded-2xl border border-border bg-card p-4 text-left shadow-soft tap hover:bg-muted/30"
-          >
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
-              <ListChecks className="h-5 w-5" />
-            </div>
-            <div className="min-w-0 flex-1">
-              <p className="text-xs font-medium text-primary">For today</p>
-              <p className="text-sm font-medium">3 things you could be working on</p>
-              <p className="text-xs text-muted-foreground">Based on your recent entries</p>
-            </div>
-            <ArrowRight className="h-4 w-4 text-muted-foreground" />
-          </button>
-        ) : (
-          <Link
-            to="/app/settings"
-            className="flex items-center gap-3 rounded-2xl border border-border bg-card p-4 shadow-soft tap hover:bg-muted/30"
-          >
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
-              <Lightbulb className="h-5 w-5" />
-            </div>
-            <div className="min-w-0 flex-1">
-              <p className="text-xs font-medium text-muted-foreground">Tip</p>
-              <p className="text-sm">Set up your goals to get personalised insights from your entries.</p>
-            </div>
-            <ArrowRight className="h-4 w-4 text-muted-foreground" />
-          </Link>
-        )}
-
-        <div className="flex justify-center gap-1.5">
-          {[0, 1].map((idx) => (
-            <button
-              key={idx}
-              onClick={() => setSlide(idx)}
-              aria-label={`Slide ${idx + 1}`}
-              className={`h-1.5 rounded-full transition-all ${
-                slide === idx ? "w-5 bg-primary" : "w-1.5 bg-border"
-              }`}
-            />
-          ))}
-        </div>
+    <div className="relative flex min-h-[calc(100dvh-5rem)] flex-col justify-center">
+      {/* Unified Droplet warm sunlit ambient light layers */}
+      <div
+        className="pointer-events-none fixed inset-0 -z-0 overflow-hidden"
+        aria-hidden="true"
+      >
+        <div
+          className="absolute -top-32 left-1/2 h-[520px] w-[780px] -translate-x-1/2 rounded-full blur-[120px] opacity-85"
+          style={{
+            background: isDark
+              ? "radial-gradient(closest-side, rgba(249,115,22,0.20), rgba(255,196,0,0.09) 55%, transparent)"
+              : "radial-gradient(closest-side, rgba(255,196,0,0.24), rgba(255,145,0,0.16) 55%, transparent)",
+          }}
+        />
+        <div
+          className="absolute bottom-[-120px] left-[-100px] h-[420px] w-[420px] rounded-full blur-[110px]"
+          style={{
+            background: isDark
+              ? "radial-gradient(closest-side, rgba(255,196,0,0.12), transparent)"
+              : "radial-gradient(closest-side, rgba(255,145,0,0.15), transparent)",
+          }}
+        />
+        <div
+          className="absolute right-[-100px] bottom-[-120px] h-[420px] w-[420px] rounded-full blur-[110px]"
+          style={{
+            background: isDark
+              ? "radial-gradient(closest-side, rgba(234,88,12,0.16), transparent)"
+              : "radial-gradient(closest-side, rgba(234,88,12,0.14), transparent)",
+          }}
+        />
       </div>
 
-      {/* For Today Dialog */}
-      <Dialog open={actionsOpen} onOpenChange={setActionsOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle className="font-serif text-2xl">For today</DialogTitle>
-            <p className="text-sm text-muted-foreground">
-              Tick what you'll tackle — we'll log it to today.
-            </p>
-          </DialogHeader>
-          <div className="space-y-2.5 py-2">
-            {loadingActions ? (
-              <p className="py-6 text-center text-sm text-muted-foreground">Generating suggestions…</p>
-            ) : (
-              actions.map((a, i) => {
-                const checked = !!selectedActions[i];
-                return (
-                  <button
-                    key={i}
-                    onClick={() => setSelectedActions((p) => ({ ...p, [i]: !p[i] }))}
-                    className={`flex w-full items-start gap-3 rounded-xl border p-3.5 text-left transition ${
-                      checked ? "border-primary bg-primary/5" : "border-border bg-card hover:bg-muted/40"
-                    }`}
-                  >
-                    <div
-                      className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md border ${
-                        checked ? "border-primary bg-primary text-primary-foreground" : "border-border"
-                      }`}
+      {/* Top right theme toggle */}
+      <div className="fixed top-5 right-5 z-20 flex items-center gap-2">
+        <button
+          type="button"
+          onClick={toggle}
+          aria-label={isDark ? "Switch to light theme" : "Switch to dark theme"}
+          className="glass-panel inline-flex h-10 items-center gap-2 rounded-xl px-3.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground tap"
+        >
+          {isDark ? <Sun className="h-4 w-4 text-primary" /> : <Moon className="h-4 w-4" />}
+          <span>{isDark ? "Light" : "Dark"}</span>
+        </button>
+      </div>
+
+      <div className="relative z-10 mx-auto w-full max-w-3xl py-6">
+        {/* Centered Droplet Brand Header */}
+        <header className="mb-10 flex flex-col items-center text-center sm:mb-12">
+          <div className="glass-elevated mb-5 flex h-20 w-20 items-center justify-center rounded-[26px]">
+            <Logo className="h-12 w-12" />
+          </div>
+          <h1 className="font-serif text-4xl font-semibold tracking-tight text-foreground sm:text-5xl">
+            Droplet
+          </h1>
+          <p className="mt-3 text-sm text-muted-foreground sm:text-base">
+            {greetingByHour()},{" "}
+            <span className="capitalize font-medium text-foreground">{handle}</span> ·{" "}
+            {format(new Date(), "EEEE, MMMM d")}
+          </p>
+          <p className="mt-1.5 text-sm text-muted-foreground">
+            Where would you like to focus?
+          </p>
+        </header>
+
+        {/* Two Primary Option Cards */}
+        <div className="grid gap-5 sm:grid-cols-2 sm:gap-6">
+          {/* Option A: Personal (Daily Goal Consistency, Streaks, Habits, Reminders, Wellness) */}
+          <Link
+            to="/app/personal"
+            className="group glass-elevated relative flex flex-col justify-between overflow-hidden rounded-[28px] p-7 transition-all duration-200 hover:-translate-y-1 hover:border-primary/40 tap"
+          >
+            <div
+              className="pointer-events-none absolute -top-16 -right-16 h-44 w-44 rounded-full blur-3xl opacity-60 transition-opacity duration-200 group-hover:opacity-90"
+              style={{
+                background: "radial-gradient(closest-side, rgba(255,145,0,0.26), transparent)",
+              }}
+              aria-hidden="true"
+            />
+            <div className="relative z-10">
+              <div className="flex items-center justify-between">
+                <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-primary/14 text-primary">
+                  <Sparkles className="h-6 w-6" strokeWidth={1.9} />
+                </div>
+                <span className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-muted/80 text-muted-foreground transition-all group-hover:bg-primary group-hover:text-primary-foreground">
+                  <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
+                </span>
+              </div>
+
+              <h2 className="mt-6 font-serif text-2xl font-semibold text-foreground sm:text-[26px]">
+                Personal
+              </h2>
+              <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+                Daily goal streaks, habits, reminders, planner, water, workouts, focus, and journal.
+              </p>
+
+              <div className="mt-5 flex flex-wrap gap-2">
+                {[
+                  { icon: Flame, label: "Streaks & Habits" },
+                  { icon: Target, label: "Daily Goals" },
+                  { icon: Droplets, label: "Wellness" },
+                ].map((tag) => {
+                  const Icon = tag.icon;
+                  return (
+                    <span
+                      key={tag.label}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-primary/20 bg-primary/8 px-2.5 py-1 text-[11px] font-medium text-primary"
                     >
-                      {checked && <Check className="h-3.5 w-3.5" />}
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <p className="text-sm font-medium">{a.title}</p>
-                      <p className="mt-0.5 text-xs text-muted-foreground">{a.reason}</p>
-                    </div>
-                  </button>
-                );
-              })
-            )}
-          </div>
-          <div className="flex items-center justify-between gap-2 pt-2">
-            <Button variant="outline" size="sm" onClick={fetchDailyActions} disabled={loadingActions} className="rounded-full">
-              <RefreshCw className="mr-1.5 h-3.5 w-3.5" /> Refresh
-            </Button>
-            <Button
-              size="sm"
-              className="rounded-full"
-              disabled={loggingActions || Object.values(selectedActions).every((v) => !v)}
-              onClick={logSelectedActions}
-            >
-              {loggingActions ? "Logging…" : "Log actions"}
-            </Button>
-          </div>
-        </DialogContent>
-      </Dialog>
+                      <Icon className="h-3 w-3" />
+                      {tag.label}
+                    </span>
+                  );
+                })}
+              </div>
+            </div>
 
-      {/* Record drawer */}
-      <Drawer open={recordOpen} onOpenChange={setRecordOpen}>
-        <DrawerContent>
-          <DrawerHeader>
-            <DrawerTitle className="font-serif text-2xl">Capture your moment</DrawerTitle>
-          </DrawerHeader>
-          <div className="px-4 pb-4">
-            <p className="mb-4 text-center text-xs text-muted-foreground">
-              Don't worry about typos — we'll tidy it up for you.
-            </p>
-            <QuickLogForm onSaved={() => setRecordOpen(false)} />
-          </div>
-          <DrawerFooter />
-        </DrawerContent>
-      </Drawer>
+            <div className="relative z-10 mt-6 flex items-center justify-between border-t border-border/60 pt-4 text-xs text-muted-foreground">
+              <span>
+                {formatWater(personalSummary.waterMl, personalState.profile.unit)} water ·{" "}
+                {personalSummary.activeGoals} {personalSummary.activeGoals === 1 ? "goal" : "goals"}
+              </span>
+              <span className="font-medium text-primary">{personalStreak}d streak</span>
+            </div>
+          </Link>
 
-      <Drawer open={textOpen} onOpenChange={setTextOpen}>
-        <DrawerContent>
-          <DrawerHeader>
-            <DrawerTitle className="font-serif text-2xl">What did you work on today?</DrawerTitle>
-          </DrawerHeader>
-          <div className="px-4 pb-4">
-            <QuickLogForm onSaved={() => setTextOpen(false)} />
-          </div>
-          <DrawerFooter />
-        </DrawerContent>
-      </Drawer>
+          {/* Option B: Professional (Work Wins, Summary, Recaps, Patterns, Reviews) */}
+          <Link
+            to="/app/professional"
+            className="group glass-elevated relative flex flex-col justify-between overflow-hidden rounded-[28px] p-7 transition-all duration-200 hover:-translate-y-1 hover:border-primary/40 tap"
+          >
+            <div
+              className="pointer-events-none absolute -top-16 -right-16 h-44 w-44 rounded-full blur-3xl opacity-60 transition-opacity duration-200 group-hover:opacity-90"
+              style={{
+                background: "radial-gradient(closest-side, rgba(234,88,12,0.28), transparent)",
+              }}
+              aria-hidden="true"
+            />
+            <div className="relative z-10">
+              <div className="flex items-center justify-between">
+                <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-primary/14 text-primary">
+                  <Briefcase className="h-6 w-6" strokeWidth={1.9} />
+                </div>
+                <span className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-muted/80 text-muted-foreground transition-all group-hover:bg-primary group-hover:text-primary-foreground">
+                  <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
+                </span>
+              </div>
+
+              <h2 className="mt-6 font-serif text-2xl font-semibold text-foreground sm:text-[26px]">
+                Professional
+              </h2>
+              <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+                Daily work wins, summary, weekly recaps, behaviour patterns, and review drafts.
+              </p>
+
+              <div className="mt-5 flex flex-wrap gap-2">
+                {[
+                  { icon: FileText, label: "Summary" },
+                  { icon: Timer, label: "Recaps" },
+                  { icon: CheckCircle2, label: "Reviews" },
+                ].map((tag) => {
+                  const Icon = tag.icon;
+                  return (
+                    <span
+                      key={tag.label}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-primary/20 bg-primary/8 px-2.5 py-1 text-[11px] font-medium text-primary"
+                    >
+                      <Icon className="h-3 w-3" />
+                      {tag.label}
+                    </span>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="relative z-10 mt-6 flex items-center justify-between border-t border-border/60 pt-4 text-xs text-muted-foreground">
+              <span>{proSummary.loggedToday ? "Logged today" : "Ready to log"}</span>
+              <span className="font-medium text-primary">
+                {proSummary.total} {proSummary.total === 1 ? "entry" : "entries"}
+              </span>
+            </div>
+          </Link>
+        </div>
+      </div>
     </div>
   );
 }

@@ -3,17 +3,14 @@ import { View, Text, Pressable, ScrollView } from "react-native";
 import { format, subDays, startOfWeek, addDays } from "date-fns";
 import { Check, Flame, Snowflake } from "lucide-react-native";
 import { useTheme } from "@/lib/theme";
-import { CARD_SHADOW } from "@/components/ui";
+import { getGlassPanelStyle } from "@/components/ui";
 import {
   MAX_FREEZES_PER_MONTH,
   getRemainingFreezesForMonth,
   type GoalCheckinsMap,
 } from "@/lib/dropletMeta";
 
-type Mode = "both" | "goals" | "entries";
-
 interface ContributionGraphProps {
-  entries: { entry_date?: string; created_at?: string }[];
   goalCheckins: GoalCheckinsMap;
   frozenDates?: string[];
   onToggleTodayGoal: () => void;
@@ -28,14 +25,12 @@ const DARK_COLORS = ["#26211d", "#7c2d12", "#c2410c", "#ea580c", "#fb923c"];
 
 function getLevel(count: number): number {
   if (count <= 0) return 0;
-  if (count === 1) return 1;
-  if (count === 2) return 2;
-  if (count === 3) return 3;
+  if (count === 1) return 2;
+  if (count === 2) return 3;
   return 4;
 }
 
 export function ContributionGraph({
-  entries,
   goalCheckins,
   frozenDates = [],
   onToggleTodayGoal,
@@ -43,7 +38,6 @@ export function ContributionGraph({
   todayCheckedIn,
 }: ContributionGraphProps) {
   const { isDark } = useTheme();
-  const [mode, setMode] = useState<Mode>("both");
   const [selectedDay, setSelectedDay] = useState<string | null>(null);
 
   const today = useMemo(() => new Date(), []);
@@ -54,20 +48,16 @@ export function ContributionGraph({
     [frozenDates, todayISO]
   );
 
-  const entryCounts = useMemo(() => {
-    const map: Record<string, number> = {};
-    for (const e of entries) {
-      const d = (e.entry_date || e.created_at || "").slice(0, 10);
-      if (d) map[d] = (map[d] || 0) + 1;
-    }
-    return map;
-  }, [entries]);
-
   const { columns, monthLabels, totalCount, currentStreak, bestStreak } = useMemo(() => {
     const startOfCurrentWeek = startOfWeek(today, { weekStartsOn: 1 });
     const startGrid = subDays(startOfCurrentWeek, (WEEKS - 1) * 7);
 
-    const cols: { dateISO: string; label: string; goals: number; entries: number; count: number; isFuture: boolean }[][] = [];
+    const cols: {
+      dateISO: string;
+      label: string;
+      goals: number;
+      isFuture: boolean;
+    }[][] = [];
     const months: { colIndex: number; label: string }[] = [];
     let lastMonth = "";
     let total = 0;
@@ -75,19 +65,16 @@ export function ContributionGraph({
     const allDays: { dateISO: string; count: number }[] = [];
 
     for (let w = 0; w < WEEKS; w++) {
-      const col: typeof cols[number] = [];
+      const col: (typeof cols)[number] = [];
       for (let d = 0; d < 7; d++) {
         const dt = addDays(startGrid, w * 7 + d);
         const dateISO = format(dt, "yyyy-MM-dd");
         const isFuture = dt > today && dateISO !== todayISO;
         const goals = goalCheckins[dateISO]?.length ?? 0;
-        const ents = entryCounts[dateISO] ?? 0;
-        const count =
-          mode === "goals" ? goals : mode === "entries" ? ents : goals + ents;
 
         if (!isFuture) {
-          total += count;
-          allDays.push({ dateISO, count });
+          total += goals;
+          allDays.push({ dateISO, count: goals });
         }
 
         if (d === 0) {
@@ -102,15 +89,13 @@ export function ContributionGraph({
           dateISO,
           label: format(dt, "EEE, MMM d"),
           goals,
-          entries: ents,
-          count,
           isFuture,
         });
       }
       cols.push(col);
     }
 
-    // Calculate streaks (frozen days bridge streaks without breaking them)
+    // Calculate streaks purely from goal check-ins + grace freezes
     let best = 0;
     let running = 0;
     for (const day of allDays) {
@@ -127,7 +112,6 @@ export function ContributionGraph({
       if (allDays[i].count > 0 || frozenSet.has(allDays[i].dateISO)) {
         current++;
       } else if (i === allDays.length - 1) {
-        // Allow today to be unchecked without breaking yesterday's streak
         continue;
       } else {
         break;
@@ -141,38 +125,36 @@ export function ContributionGraph({
       currentStreak: current,
       bestStreak: best,
     };
-  }, [today, todayISO, goalCheckins, entryCounts, mode, frozenSet]);
+  }, [today, todayISO, goalCheckins, frozenSet]);
 
   const palette = isDark ? DARK_COLORS : LIGHT_COLORS;
 
   const selectedInfo = useMemo(() => {
     const targetISO = selectedDay ?? todayISO;
     const goals = goalCheckins[targetISO]?.length ?? 0;
-    const ents = entryCounts[targetISO] ?? 0;
     const isFrozen = frozenSet.has(targetISO);
     const dt = new Date(`${targetISO}T12:00:00`);
     return {
       dateISO: targetISO,
       label: Number.isNaN(dt.getTime()) ? targetISO : format(dt, "EEE, MMM d"),
       goals,
-      ents,
       isFrozen,
     };
-  }, [selectedDay, todayISO, goalCheckins, entryCounts, frozenSet]);
+  }, [selectedDay, todayISO, goalCheckins, frozenSet]);
 
   return (
     <View
-      style={CARD_SHADOW}
-      className="gap-3.5 rounded-2xl border border-border bg-card p-4"
+      style={getGlassPanelStyle(isDark)}
+      className="gap-4 rounded-3xl p-4"
     >
       {/* Header */}
       <View className="flex-row items-center justify-between gap-2">
         <View className="flex-1">
           <Text className="text-[15px] font-semibold text-foreground">
-            Consistency
+            Daily Goal Consistency
           </Text>
           <Text className="mt-0.5 text-[12px] text-muted-foreground tabular-nums">
-            {totalCount} {mode === "goals" ? "goal check-ins" : mode === "entries" ? "entries" : "activities"} in {WEEKS} weeks
+            {totalCount} goal {totalCount === 1 ? "check-in" : "check-ins"} in {WEEKS} weeks
           </Text>
         </View>
         <Pressable
@@ -194,29 +176,11 @@ export function ContributionGraph({
         </Pressable>
       </View>
 
-      {/* Mode Switcher & Streaks */}
+      {/* Streak Summary Row */}
       <View className="flex-row items-center justify-between gap-2">
-        <View className="flex-row rounded-lg border border-border bg-muted/60 p-0.5">
-          {(["both", "goals", "entries"] as const).map((m) => {
-            const active = mode === m;
-            return (
-              <Pressable
-                key={m}
-                onPress={() => setMode(m)}
-                className={`rounded-md px-2.5 py-1 ${active ? "bg-card" : ""}`}
-              >
-                <Text
-                  className={`text-[11px] capitalize ${
-                    active ? "font-semibold text-foreground" : "text-muted-foreground"
-                  }`}
-                >
-                  {m}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
-
+        <Text className="text-[11px] font-medium text-muted-foreground">
+          Tracks daily goals only
+        </Text>
         <View className="flex-row items-center gap-3">
           <View className="flex-row items-center gap-1">
             <Flame size={12} color="#ea580c" />
@@ -262,7 +226,7 @@ export function ContributionGraph({
               {columns.map((col, wIdx) => (
                 <View key={wIdx} className="gap-[3px]">
                   {col.map((cell) => {
-                    const level = cell.isFuture ? 0 : getLevel(cell.count);
+                    const level = cell.isFuture ? 0 : getLevel(cell.goals);
                     const isFrozen = !cell.isFuture && frozenSet.has(cell.dateISO);
                     const isSelected = selectedDay === cell.dateISO;
                     return (
@@ -302,8 +266,12 @@ export function ContributionGraph({
       <View className="gap-2 border-t border-border/60 pt-2.5">
         <View className="flex-row items-center justify-between gap-2">
           <Text className="flex-1 text-[11px] text-muted-foreground tabular-nums">
-            {selectedInfo.label}: {selectedInfo.goals} goal{selectedInfo.goals === 1 ? "" : "s"}, {selectedInfo.ents} {selectedInfo.ents === 1 ? "entry" : "entries"}
-            {selectedInfo.isFrozen ? " · Frozen" : ""}
+            {selectedInfo.label}:{" "}
+            {selectedInfo.goals > 0
+              ? `Goal checked in (${selectedInfo.goals})`
+              : selectedInfo.isFrozen
+              ? "Streak frozen"
+              : "No check-in"}
           </Text>
           {onToggleFreezeDate && (
             <Pressable

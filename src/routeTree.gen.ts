@@ -30,6 +30,8 @@ import { Route as AppTimelineRouteImport } from './routes/app.timeline'
 import { Route as AppSettingsRouteImport } from './routes/app.settings'
 import { Route as AppReviewRouteImport } from './routes/app.review'
 import { Route as AppRecapRouteImport } from './routes/app.recap'
+import { Route as AppProfessionalRouteImport } from './routes/app.professional'
+import { Route as AppPersonalRouteImport } from './routes/app.personal'
 import { Route as AppDraftsRouteImport } from './routes/app.drafts'
 import { Route as AppBehavioursRouteImport } from './routes/app.behaviours'
 import { Route as AppEntryIdRouteImport } from './routes/app.entry.$id'
@@ -139,6 +141,16 @@ const AppRecapRoute = AppRecapRouteImport.update({
   path: '/recap',
   getParentRoute: () => AppRoute,
 } as any)
+const AppProfessionalRoute = AppProfessionalRouteImport.update({
+  id: '/professional',
+  path: '/professional',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppPersonalRoute = AppPersonalRouteImport.update({
+  id: '/personal',
+  path: '/personal',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppDraftsRoute = AppDraftsRouteImport.update({
   id: '/drafts',
   path: '/drafts',
@@ -170,6 +182,8 @@ export interface FileRoutesByFullPath {
   '/whats-new': typeof WhatsNewRoute
   '/app/behaviours': typeof AppBehavioursRoute
   '/app/drafts': typeof AppDraftsRoute
+  '/app/personal': typeof AppPersonalRoute
+  '/app/professional': typeof AppProfessionalRoute
   '/app/recap': typeof AppRecapRoute
   '/app/review': typeof AppReviewRoute
   '/app/settings': typeof AppSettingsRoute
@@ -195,6 +209,8 @@ export interface FileRoutesByTo {
   '/whats-new': typeof WhatsNewRoute
   '/app/behaviours': typeof AppBehavioursRoute
   '/app/drafts': typeof AppDraftsRoute
+  '/app/personal': typeof AppPersonalRoute
+  '/app/professional': typeof AppProfessionalRoute
   '/app/recap': typeof AppRecapRoute
   '/app/review': typeof AppReviewRoute
   '/app/settings': typeof AppSettingsRoute
@@ -222,6 +238,8 @@ export interface FileRoutesById {
   '/whats-new': typeof WhatsNewRoute
   '/app/behaviours': typeof AppBehavioursRoute
   '/app/drafts': typeof AppDraftsRoute
+  '/app/personal': typeof AppPersonalRoute
+  '/app/professional': typeof AppProfessionalRoute
   '/app/recap': typeof AppRecapRoute
   '/app/review': typeof AppReviewRoute
   '/app/settings': typeof AppSettingsRoute
@@ -250,6 +268,8 @@ export interface FileRouteTypes {
     | '/whats-new'
     | '/app/behaviours'
     | '/app/drafts'
+    | '/app/personal'
+    | '/app/professional'
     | '/app/recap'
     | '/app/review'
     | '/app/settings'
@@ -275,6 +295,8 @@ export interface FileRouteTypes {
     | '/whats-new'
     | '/app/behaviours'
     | '/app/drafts'
+    | '/app/personal'
+    | '/app/professional'
     | '/app/recap'
     | '/app/review'
     | '/app/settings'
@@ -301,6 +323,8 @@ export interface FileRouteTypes {
     | '/whats-new'
     | '/app/behaviours'
     | '/app/drafts'
+    | '/app/personal'
+    | '/app/professional'
     | '/app/recap'
     | '/app/review'
     | '/app/settings'
@@ -477,6 +501,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppRecapRouteImport
       parentRoute: typeof AppRoute
     }
+    '/app/professional': {
+      id: '/app/professional'
+      path: '/professional'
+      fullPath: '/app/professional'
+      preLoaderRoute: typeof AppProfessionalRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/app/personal': {
+      id: '/app/personal'
+      path: '/personal'
+      fullPath: '/app/personal'
+      preLoaderRoute: typeof AppPersonalRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/app/drafts': {
       id: '/app/drafts'
       path: '/drafts'
@@ -504,6 +542,8 @@ declare module '@tanstack/react-router' {
 interface AppRouteChildren {
   AppBehavioursRoute: typeof AppBehavioursRoute
   AppDraftsRoute: typeof AppDraftsRoute
+  AppPersonalRoute: typeof AppPersonalRoute
+  AppProfessionalRoute: typeof AppProfessionalRoute
   AppRecapRoute: typeof AppRecapRoute
   AppReviewRoute: typeof AppReviewRoute
   AppSettingsRoute: typeof AppSettingsRoute
@@ -515,6 +555,8 @@ interface AppRouteChildren {
 const AppRouteChildren: AppRouteChildren = {
   AppBehavioursRoute: AppBehavioursRoute,
   AppDraftsRoute: AppDraftsRoute,
+  AppPersonalRoute: AppPersonalRoute,
+  AppProfessionalRoute: AppProfessionalRoute,
   AppRecapRoute: AppRecapRoute,
   AppReviewRoute: AppReviewRoute,
   AppSettingsRoute: AppSettingsRoute,

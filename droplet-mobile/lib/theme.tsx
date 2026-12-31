@@ -51,7 +51,7 @@ const Ctx = createContext<{ theme: Theme; toggle: () => void; isDark: boolean }>
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const systemScheme = useRNColorScheme();
-  const [theme, setTheme] = useState<Theme>("light");
+  const [theme, setTheme] = useState<Theme>(systemScheme === "dark" ? "dark" : "light");
 
   useEffect(() => {
     AsyncStorage.getItem(STORAGE_KEY).then((saved) => {

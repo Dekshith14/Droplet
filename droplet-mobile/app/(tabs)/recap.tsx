@@ -45,7 +45,13 @@ import * as Sharing from "expo-sharing";
 import * as FileSystem from "expo-file-system/legacy";
 import Toast from "react-native-toast-message";
 import { useRouter } from "expo-router";
-import { ScreenHeader, CARD_SHADOW, useTabScrollPadding } from "@/components/ui";
+import {
+  AmbientHeroGlow,
+  ScreenHeader,
+  HERO_SHADOW,
+  useGlassStyles,
+  useTabScrollPadding,
+} from "@/components/ui";
 import {
   buildFallbackRecap,
   getGoalCheckins,
@@ -66,6 +72,7 @@ export default function RecapScreen() {
   const qc = useQueryClient();
   const router = useRouter();
   const scrollBottomPad = useTabScrollPadding();
+  const { isDark, panel, elevated } = useGlassStyles();
   const [offset, setOffset] = useState(0);
   const [recap, setRecap] = useState<StructuredRecap | null>(null);
   const [activeReviewId, setActiveReviewId] = useState<string | null>(null);
@@ -77,17 +84,31 @@ export default function RecapScreen() {
   const startStr = format(weekStart, "yyyy-MM-dd");
   const endStr = format(weekEnd, "yyyy-MM-dd");
 
+  const cachedAllEntries = qc.getQueryData<any[]>(["entries", user?.id]);
+  const cachedWeekSlice = cachedAllEntries?.filter(
+    (item) => item.entry_date >= startStr && item.entry_date <= endStr
+  );
+
   const { data: entries, isLoading } = useQuery({
     queryKey: ["entries-week", user?.id, startStr],
+    initialData: cachedWeekSlice,
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from("entries")
-        .select("*")
-        .eq("user_id", user!.id)
-        .gte("entry_date", startStr)
-        .lte("entry_date", endStr);
-      if (error) throw error;
-      return data;
+      try {
+        const { data, error } = await supabase
+          .from("entries")
+          .select("*")
+          .eq("user_id", user!.id)
+          .gte("entry_date", startStr)
+          .lte("entry_date", endStr);
+        if (error) {
+          if (cachedWeekSlice) return cachedWeekSlice;
+          throw error;
+        }
+        return data;
+      } catch (e) {
+        if (cachedWeekSlice) return cachedWeekSlice;
+        throw e;
+      }
     },
     enabled: !!user,
   });
@@ -196,16 +217,18 @@ export default function RecapScreen() {
   const total = entries?.length ?? 0;
 
   return (
-    <SafeAreaView className="flex-1 bg-background" edges={["top"]}>
+    <View className="flex-1 bg-background">
+      <AmbientHeroGlow height={280} />
       <ScreenHeader
         title="Recaps"
         subtitle={`${total} ${total === 1 ? "entry" : "entries"} this week`}
         right={
           <Pressable
             onPress={() => setHistoryOpen(true)}
-            className="h-10 flex-row items-center gap-1.5 rounded-xl border border-border bg-card px-3.5 active:bg-muted"
+            style={panel}
+            className="h-10 flex-row items-center gap-2 rounded-xl px-4 active:opacity-80"
           >
-            <History size={14} color="#334155" strokeWidth={1.8} />
+            <History size={14} color={isDark ? "#d6d3d1" : "#334155"} strokeWidth={1.8} />
             <Text className="text-[13px] font-medium text-foreground">
               History
             </Text>
@@ -216,17 +239,17 @@ export default function RecapScreen() {
       <ScrollView
         className="flex-1"
         contentContainerStyle={{
-          paddingHorizontal: 20,
+          paddingHorizontal: 16,
           paddingTop: 16,
           paddingBottom: scrollBottomPad,
-          gap: 14,
+          gap: 16,
         }}
         showsVerticalScrollIndicator={false}
       >
         {/* Week Navigator + Activity Dots Card */}
         <View
-          style={CARD_SHADOW}
-          className="rounded-2xl border border-border bg-card p-5"
+          style={panel}
+          className="rounded-3xl p-6"
         >
           <View className="mb-5 flex-row items-center justify-between">
             <Pressable
@@ -328,8 +351,8 @@ export default function RecapScreen() {
         {/* Structured Weekly Recap */}
         {recap && !gen.isPending && (
           <View
-            style={CARD_SHADOW}
-            className="gap-4 rounded-2xl border border-border bg-card p-5"
+            style={elevated}
+            className="gap-4 rounded-3xl p-6"
           >
             <View className="flex-row items-start justify-between gap-2">
               <View className="flex-1">
@@ -481,8 +504,8 @@ export default function RecapScreen() {
 
         {/* Quiet grouped actions: Progress report + Prepare a draft */}
         <View
-          style={CARD_SHADOW}
-          className="overflow-hidden rounded-2xl border border-border bg-card"
+          style={panel}
+          className="overflow-hidden rounded-3xl"
         >
           <View className="border-b border-border/70 p-4">
             <View className="mb-3 flex-row items-center gap-2.5">
@@ -665,8 +688,8 @@ export default function RecapScreen() {
               past.data!.map((r) => (
                 <View
                   key={r.id}
-                  style={CARD_SHADOW}
-                  className="flex-row items-center justify-between rounded-2xl border border-border bg-card p-4"
+                  style={panel}
+                  className="flex-row items-center justify-between rounded-2xl p-4"
                 >
                   <Pressable onPress={() => loadPast(r)} className="flex-1 pr-2">
                     <Text
@@ -693,6 +716,6 @@ export default function RecapScreen() {
           </ScrollView>
         </SafeAreaView>
       </Modal>
-    </SafeAreaView>
+    </View>
   );
 }

@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Wordmark } from "@/components/Logo";
+import { AmbientLightLayer } from "@/components/PublicChrome";
 import { useAuth } from "@/lib/auth";
 import { toast } from "sonner";
 import { Eye, EyeOff } from "lucide-react";
@@ -22,7 +23,9 @@ function Login() {
   const [show, setShow] = useState(false);
   const [loading, setLoading] = useState(false);
 
-  useEffect(() => { if (user) nav({ to: "/app" }); }, [user, nav]);
+  useEffect(() => {
+    if (user) nav({ to: "/app" });
+  }, [user, nav]);
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -31,38 +34,73 @@ function Login() {
     setLoading(false);
     if (error) return toast.error(error.message);
     if (data.session) {
-      toast.success("Welcome back!");
+      toast.success("Welcome back");
       window.location.href = "/app";
     }
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background px-4 py-10">
-      <div className="w-full max-w-sm">
-        <Link to="/" className="mb-8 flex justify-center"><Wordmark /></Link>
-        <div className="rounded-2xl border border-border bg-card p-6 shadow-sm sm:p-8">
-          <h1 className="text-2xl font-bold">Welcome back</h1>
-          <p className="mt-1 text-sm text-muted-foreground">Pick up where you left off.</p>
+    <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-background px-4 py-12">
+      <AmbientLightLayer variant="hero" />
+      <div className="relative z-10 w-full max-w-sm">
+        <Link to="/" className="mb-8 flex justify-center">
+          <Wordmark />
+        </Link>
+        <div className="glass-elevated rounded-3xl p-8">
+          <h1 className="type-h2 text-foreground">Log in</h1>
+          <p className="mt-1 type-meta text-muted-foreground">Pick up where you left off.</p>
           <form onSubmit={onSubmit} className="mt-6 space-y-4">
             <div>
-              <Label htmlFor="email">Email</Label>
-              <Input id="email" type="email" required value={email} onChange={e => setEmail(e.target.value)} className="mt-1.5 h-11" autoComplete="email" />
+              <Label htmlFor="email" className="type-meta font-medium">
+                Email
+              </Label>
+              <Input
+                id="email"
+                type="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                className="mt-2 h-12 rounded-xl"
+                autoComplete="email"
+              />
             </div>
             <div>
-              <Label htmlFor="password">Password</Label>
-              <div className="relative mt-1.5">
-                <Input id="password" type={show ? "text" : "password"} required value={password} onChange={e => setPassword(e.target.value)} className="h-11 pr-10" autoComplete="current-password" />
-                <button type="button" onClick={() => setShow(s => !s)} className="absolute right-2 top-1/2 -translate-y-1/2 p-2 text-muted-foreground">
+              <Label htmlFor="password" className="type-meta font-medium">
+                Password
+              </Label>
+              <div className="relative mt-2">
+                <Input
+                  id="password"
+                  type={show ? "text" : "password"}
+                  required
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  className="h-12 rounded-xl pr-12"
+                  autoComplete="current-password"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShow((s) => !s)}
+                  aria-label={show ? "Hide password" : "Show password"}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:text-foreground"
+                >
                   {show ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                 </button>
               </div>
             </div>
-            <Button type="submit" disabled={loading} className="h-11 w-full rounded-full bg-gradient-brand text-primary-foreground shadow-elegant tap">
+            <Button
+              type="submit"
+              disabled={loading}
+              className="mt-2 h-12 w-full rounded-2xl bg-primary font-medium text-primary-foreground shadow-elegant tap"
+            >
               {loading ? "Logging in…" : "Log in"}
             </Button>
           </form>
-          <p className="mt-6 text-center text-sm text-muted-foreground">
-            New to Droplet? <Link to="/signup" className="font-medium text-primary">Create an account</Link>
+          <p className="mt-6 text-center type-meta text-muted-foreground">
+            New to Droplet?{" "}
+            <Link to="/signup" className="font-semibold text-primary hover:underline">
+              Create an account
+            </Link>
           </p>
         </div>
       </div>

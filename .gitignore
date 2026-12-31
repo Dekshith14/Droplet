@@ -11,6 +11,9 @@ lerna-debug.log*
 .env
 .env.*
 !.env.example
+*.keystore
+*.jks
+keystore.properties
 
 node_modules
 dist

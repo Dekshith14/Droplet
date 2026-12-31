@@ -1,9 +1,10 @@
 import React from "react";
-import { View, Text, Platform } from "react-native";
+import { View, Text, Platform, Pressable, type ViewStyle } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import Svg, { Path, Circle, G, Text as SvgText } from "react-native-svg";
-import { Compass, Rocket, Users, BookOpen, Tag } from "lucide-react-native";
+import Svg, { Path, G, Text as SvgText, Defs, RadialGradient, Stop, Rect } from "react-native-svg";
+import { Compass, Rocket, Users, BookOpen, Tag, Sun, Moon } from "lucide-react-native";
 import { categoryLabel } from "@/lib/categories";
+import { useTheme } from "@/lib/theme";
 
 export function BrandLogo({ size = 40 }: { size?: number }) {
   return (
@@ -42,7 +43,58 @@ export function BrandLogo({ size = 40 }: { size?: number }) {
   );
 }
 
-export const TAB_BAR_CLEARANCE = 64 + 12 + 20;
+/**
+ * Full-bleed directional ambient glow positioned behind top edge & hero glass surfaces.
+ */
+export function AmbientHeroGlow({ height = 360 }: { height?: number }) {
+  const { isDark } = useTheme();
+  return (
+    <View
+      pointerEvents="none"
+      style={{ position: "absolute", top: 0, left: 0, right: 0, height }}
+    >
+      <Svg width="100%" height={height} preserveAspectRatio="none">
+        <Defs>
+          <RadialGradient id="dropletAmbientTop" cx="50%" cy="18%" rx="68%" ry="68%">
+            <Stop
+              offset="0%"
+              stopColor={isDark ? "#f97316" : "#ff9100"}
+              stopOpacity={isDark ? "0.22" : "0.18"}
+            />
+            <Stop
+              offset="52%"
+              stopColor={isDark ? "#dd2c00" : "#ffc400"}
+              stopOpacity={isDark ? "0.10" : "0.10"}
+            />
+            <Stop offset="100%" stopColor={isDark ? "#12100e" : "#fffdf9"} stopOpacity="0" />
+          </RadialGradient>
+          <RadialGradient id="dropletAmbientSide" cx="86%" cy="54%" rx="48%" ry="52%">
+            <Stop
+              offset="0%"
+              stopColor={isDark ? "#fb923c" : "#ea580c"}
+              stopOpacity={isDark ? "0.12" : "0.09"}
+            />
+            <Stop offset="100%" stopColor={isDark ? "#12100e" : "#fffdf9"} stopOpacity="0" />
+          </RadialGradient>
+        </Defs>
+        <Rect x="0" y="0" width="100%" height={height} fill="url(#dropletAmbientTop)" />
+        <Rect x="0" y="0" width="100%" height={height} fill="url(#dropletAmbientSide)" />
+      </Svg>
+    </View>
+  );
+}
+
+// Strict 8-point grid tokens
+export const GRID_8 = {
+  s1: 8,
+  s2: 16,
+  s3: 24,
+  s4: 32,
+  s6: 48,
+  s8: 64,
+} as const;
+
+export const TAB_BAR_CLEARANCE = 64 + 16 + 16; // 96px (12 x 8pt)
 
 export function useTabScrollPadding() {
   const insets = useSafeAreaInsets();
@@ -50,28 +102,109 @@ export function useTabScrollPadding() {
   return bottomInset + TAB_BAR_CLEARANCE;
 }
 
+export function getGlassPanelStyle(isDark: boolean): ViewStyle {
+  return {
+    backgroundColor: isDark ? "rgba(28, 25, 23, 0.78)" : "rgba(255, 255, 255, 0.84)",
+    borderColor: isDark ? "rgba(255, 255, 255, 0.12)" : "rgba(28, 25, 23, 0.08)",
+    borderWidth: 1,
+    shadowColor: isDark ? "#000000" : "#1c1917",
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: isDark ? 0.35 : 0.06,
+    shadowRadius: 16,
+    elevation: isDark ? 4 : 2,
+  };
+}
+
+export function getGlassElevatedStyle(isDark: boolean): ViewStyle {
+  return {
+    backgroundColor: isDark ? "rgba(38, 33, 29, 0.88)" : "rgba(255, 255, 255, 0.92)",
+    borderColor: isDark ? "rgba(249, 115, 22, 0.28)" : "rgba(234, 88, 12, 0.18)",
+    borderWidth: 1,
+    shadowColor: isDark ? "#000000" : "#ea580c",
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: isDark ? 0.48 : 0.12,
+    shadowRadius: 24,
+    elevation: 6,
+  };
+}
+
+export function getGlassDockStyle(isDark: boolean): ViewStyle {
+  return {
+    backgroundColor: isDark ? "rgba(28, 25, 23, 0.92)" : "rgba(255, 253, 249, 0.92)",
+    borderColor: isDark ? "rgba(255, 255, 255, 0.14)" : "rgba(28, 25, 23, 0.09)",
+    borderWidth: 1,
+    shadowColor: isDark ? "#000000" : "#1c1917",
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: isDark ? 0.42 : 0.10,
+    shadowRadius: 24,
+    elevation: 10,
+  };
+}
+
+export function useGlassStyles() {
+  const { isDark } = useTheme();
+  return {
+    isDark,
+    panel: getGlassPanelStyle(isDark),
+    elevated: getGlassElevatedStyle(isDark),
+    dock: getGlassDockStyle(isDark),
+  };
+}
+
 export function ScreenHeader({
   title,
   subtitle,
   right,
+  includeSafeTop = true,
 }: {
   title: string;
   subtitle?: string;
   right?: React.ReactNode;
+  includeSafeTop?: boolean;
 }) {
+  const insets = useSafeAreaInsets();
+  const { isDark, toggle } = useTheme();
   return (
-    <View className="flex-row items-center justify-between border-b border-border bg-background px-5 pb-4 pt-3">
-      <View className="flex-1 pr-3">
-        <Text className="text-[28px] font-serif leading-tight text-foreground" numberOfLines={1}>
+    <View
+      style={{
+        paddingTop: includeSafeTop ? insets.top + 8 : 16,
+        paddingHorizontal: 16,
+        paddingBottom: 16,
+        borderBottomWidth: 1,
+        borderBottomColor: isDark
+          ? "rgba(255, 255, 255, 0.08)"
+          : "rgba(28, 25, 23, 0.06)",
+      }}
+      className="flex-row items-center justify-between"
+    >
+      <View className="flex-1 pr-4">
+        <Text
+          className="text-[28px] font-serif leading-tight tracking-tight text-foreground"
+          numberOfLines={1}
+        >
           {title}
         </Text>
         {subtitle ? (
-          <Text className="mt-0.5 text-[13px] text-muted-foreground" numberOfLines={1}>
+          <Text className="mt-1 text-[13px] text-muted-foreground" numberOfLines={1}>
             {subtitle}
           </Text>
         ) : null}
       </View>
-      {right ? <View className="shrink-0">{right}</View> : null}
+      <View className="flex-row items-center gap-2 shrink-0">
+        <Pressable
+          onPress={toggle}
+          accessibilityLabel="Toggle theme"
+          style={getGlassPanelStyle(isDark)}
+          className="h-9 w-9 items-center justify-center rounded-full active:opacity-75"
+        >
+          {isDark ? (
+            <Sun size={15} color="#f97316" strokeWidth={2} />
+          ) : (
+            <Moon size={15} color="#57534e" strokeWidth={2} />
+          )}
+        </Pressable>
+        {right ? <View>{right}</View> : null}
+      </View>
     </View>
   );
 }
@@ -133,16 +266,16 @@ export function CategoryBadge({
 
 export const CARD_SHADOW = {
   shadowColor: "#1c1917",
-  shadowOffset: { width: 0, height: 1 },
-  shadowOpacity: 0.04,
-  shadowRadius: 4,
-  elevation: 1,
+  shadowOffset: { width: 0, height: 4 },
+  shadowOpacity: 0.05,
+  shadowRadius: 12,
+  elevation: 2,
 };
 
 export const HERO_SHADOW = {
   shadowColor: "#ea580c",
-  shadowOffset: { width: 0, height: 6 },
-  shadowOpacity: 0.22,
-  shadowRadius: 16,
-  elevation: 5,
+  shadowOffset: { width: 0, height: 8 },
+  shadowOpacity: 0.24,
+  shadowRadius: 20,
+  elevation: 6,
 };

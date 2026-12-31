@@ -2,10 +2,12 @@ import { Link, Outlet, createFileRoute, useLocation, useNavigate } from "@tansta
 import { useEffect, useState } from "react";
 import { useAuth } from "@/lib/auth";
 import { Logo } from "@/components/Logo";
+import { AmbientLightLayer } from "@/components/PublicChrome";
 import { Drawer, DrawerContent, DrawerHeader, DrawerTitle, DrawerFooter } from "@/components/ui/drawer";
-import { Clock, RotateCcw, Activity, Settings, Mic } from "lucide-react";
+import { Clock, RotateCcw, Activity, Settings, Plus } from "lucide-react";
 import QuickLogForm from "@/features/dashboard/QuickLogForm";
 import { checkAndFireDueWebReminders } from "@/lib/notifications";
+import { WorkspaceTopBar } from "@/components/WorkspaceTopBar";
 
 export const Route = createFileRoute("/app")({
   component: AppShell,
@@ -38,67 +40,115 @@ function AppShell() {
 
   if (loading || !user) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-background">
-        <Logo className="h-12 w-12 animate-pulse" />
+      <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-background">
+        <AmbientLightLayer variant="subtle" />
+        <Logo className="relative z-10 h-12 w-12" />
       </div>
     );
   }
 
-  const isActive = (to: string) => location.pathname === to;
-  const isHome = location.pathname === "/app";
+  const pathname = location.pathname.replace(/\/+$/, "") || "/app";
+  const isChooser = pathname === "/app";
+  const isPersonal = pathname.startsWith("/app/personal");
+  const isProHome = pathname === "/app/professional";
+  const isActive = (to: string) => pathname === to;
 
   return (
-    <div className="relative min-h-screen bg-background pb-24">
-      <main className="mx-auto w-full max-w-2xl px-4 py-8 sm:px-6 sm:py-10">
+    <div
+      className={`relative min-h-screen overflow-x-clip bg-background ${
+        isChooser ? "pb-8" : "pb-28"
+      }`}
+    >
+      <AmbientLightLayer variant="subtle" />
+
+      {/* Compact top workspace & theme switcher inside Professional routes */}
+      {!isChooser && !isPersonal && (
+        <div className="relative z-20 mx-auto w-full max-w-2xl px-4 pt-5 sm:px-6">
+          <WorkspaceTopBar activeMode="professional" />
+        </div>
+      )}
+
+      <main
+        className={`relative z-10 mx-auto w-full px-4 sm:px-6 ${
+          isChooser
+            ? "max-w-4xl py-6"
+            : isPersonal
+            ? "max-w-3xl py-6"
+            : "max-w-2xl py-6 sm:py-8"
+        }`}
+      >
         <Outlet />
       </main>
 
-      {/* Bottom tab bar */}
-      <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-background/95 backdrop-blur">
-        <div className="mx-auto flex max-w-2xl items-center justify-between px-2 py-2 sm:px-6">
-          {/* Left two */}
-          <div className="flex flex-1 items-center justify-around">
-            {NAV.slice(0, 2).map(n => {
-              const Icon = n.icon;
-              const active = isActive(n.to);
-              return (
-                <Link key={n.id} to={n.to}
-                  className={`flex flex-col items-center gap-0.5 px-3 py-1.5 text-[11px] font-medium tap ${active ? "text-foreground" : "text-muted-foreground"}`}>
-                  <Icon className="h-4 w-4" />{n.label}
-                </Link>
-              );
-            })}
-          </div>
+      {/* Floating Layered Glass Bottom Navigation Dock (Professional space only) */}
+      {!isChooser && !isPersonal && (
+        <nav
+          aria-label="Primary navigation"
+          className="pointer-events-none fixed inset-x-0 bottom-4 z-30 px-4"
+        >
+          <div className="pointer-events-auto glass-nav mx-auto flex h-16 max-w-md items-center justify-between rounded-2xl p-2">
+            <div className="flex flex-1 items-center justify-around gap-1">
+              {NAV.slice(0, 2).map((n) => {
+                const Icon = n.icon;
+                const active = isActive(n.to);
+                return (
+                  <Link
+                    key={n.id}
+                    to={n.to}
+                    className={`flex h-12 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-2 type-micro transition-colors tap ${
+                      active
+                        ? "bg-muted/90 text-foreground font-semibold"
+                        : "text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    <Icon className="h-4 w-4" strokeWidth={active ? 2.1 : 1.75} />
+                    <span>{n.label}</span>
+                  </Link>
+                );
+              })}
+            </div>
 
-          {/* Center floating record button */}
-          <button
-            onClick={() => { if (isHome) setQuickOpen(true); else nav({ to: "/app" }); }}
-            aria-label="Record"
-            className="relative -mt-8 flex h-14 w-14 items-center justify-center rounded-full border-4 border-background bg-card shadow-elegant tap"
-          >
-            <span className="h-3 w-3 rounded-full bg-foreground" />
-          </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (isProHome) setQuickOpen(true);
+                else nav({ to: "/app/professional" });
+              }}
+              aria-label={isProHome ? "Quick entry" : "Professional home"}
+              className="mx-2 flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-gradient-brand text-primary-foreground shadow-elegant tap"
+            >
+              <Plus className="h-5 w-5" strokeWidth={2.2} />
+            </button>
 
-          <div className="flex flex-1 items-center justify-around">
-            {NAV.slice(2).map(n => {
-              const Icon = n.icon;
-              const active = isActive(n.to);
-              return (
-                <Link key={n.id} to={n.to}
-                  className={`flex flex-col items-center gap-0.5 px-3 py-1.5 text-[11px] font-medium tap ${active ? "text-foreground" : "text-muted-foreground"}`}>
-                  <Icon className="h-4 w-4" />{n.label}
-                </Link>
-              );
-            })}
+            <div className="flex flex-1 items-center justify-around gap-1">
+              {NAV.slice(2).map((n) => {
+                const Icon = n.icon;
+                const active = isActive(n.to);
+                return (
+                  <Link
+                    key={n.id}
+                    to={n.to}
+                    className={`flex h-12 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-2 type-micro transition-colors tap ${
+                      active
+                        ? "bg-muted/90 text-foreground font-semibold"
+                        : "text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    <Icon className="h-4 w-4" strokeWidth={active ? 2.1 : 1.75} />
+                    <span>{n.label}</span>
+                  </Link>
+                );
+              })}
+            </div>
           </div>
-        </div>
-      </nav>
+        </nav>
+      )}
 
       {/* Quick text entry drawer */}
       <Drawer open={quickOpen} onOpenChange={setQuickOpen}>
         <DrawerContent>
           <DrawerHeader>
-            <DrawerTitle className="font-serif text-2xl">Quick entry</DrawerTitle>
+            <DrawerTitle className="type-h2">Quick entry</DrawerTitle>
           </DrawerHeader>
           <div className="px-4 pb-4">
             <QuickLogForm onSaved={() => setQuickOpen(false)} />
@@ -110,8 +160,6 @@ function AppShell() {
   );
 }
 
-// Trigger for opening the quick entry drawer from the home page
 export function useOpenQuickEntry() {
-  // Simple event-bus pattern via custom DOM event
   return () => window.dispatchEvent(new CustomEvent("droplet:quick-entry"));
 }

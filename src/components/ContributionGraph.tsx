@@ -8,10 +8,7 @@ import {
   type GoalCheckinsMap,
 } from "@/lib/dropletMeta";
 
-type Mode = "both" | "goals" | "entries";
-
 interface ContributionGraphProps {
-  entries: { entry_date?: string; created_at?: string }[];
   goalCheckins: GoalCheckinsMap;
   frozenDates?: string[];
   onToggleTodayGoal: () => void;
@@ -26,14 +23,12 @@ const DARK_COLORS = ["#26211d", "#7c2d12", "#c2410c", "#ea580c", "#fb923c"];
 
 function getLevel(count: number): number {
   if (count <= 0) return 0;
-  if (count === 1) return 1;
-  if (count === 2) return 2;
-  if (count === 3) return 3;
+  if (count === 1) return 2;
+  if (count === 2) return 3;
   return 4;
 }
 
 export function ContributionGraph({
-  entries,
   goalCheckins,
   frozenDates = [],
   onToggleTodayGoal,
@@ -42,7 +37,6 @@ export function ContributionGraph({
 }: ContributionGraphProps) {
   const { theme } = useTheme();
   const isDark = theme === "dark";
-  const [mode, setMode] = useState<Mode>("both");
   const [selectedDay, setSelectedDay] = useState<string | null>(null);
 
   const today = useMemo(() => new Date(), []);
@@ -53,15 +47,6 @@ export function ContributionGraph({
     [frozenDates, todayISO]
   );
 
-  const entryCounts = useMemo(() => {
-    const map: Record<string, number> = {};
-    for (const e of entries) {
-      const d = (e.entry_date || e.created_at || "").slice(0, 10);
-      if (d) map[d] = (map[d] || 0) + 1;
-    }
-    return map;
-  }, [entries]);
-
   const { columns, monthLabels, totalCount, currentStreak, bestStreak } = useMemo(() => {
     const startOfCurrentWeek = startOfWeek(today, { weekStartsOn: 1 });
     const startGrid = subDays(startOfCurrentWeek, (WEEKS - 1) * 7);
@@ -70,8 +55,6 @@ export function ContributionGraph({
       dateISO: string;
       label: string;
       goals: number;
-      entries: number;
-      count: number;
       isFuture: boolean;
     }[][] = [];
     const months: { colIndex: number; label: string }[] = [];
@@ -87,13 +70,10 @@ export function ContributionGraph({
         const dateISO = format(dt, "yyyy-MM-dd");
         const isFuture = dt > today && dateISO !== todayISO;
         const goals = goalCheckins[dateISO]?.length ?? 0;
-        const ents = entryCounts[dateISO] ?? 0;
-        const count =
-          mode === "goals" ? goals : mode === "entries" ? ents : goals + ents;
 
         if (!isFuture) {
-          total += count;
-          allDays.push({ dateISO, count });
+          total += goals;
+          allDays.push({ dateISO, count: goals });
         }
 
         if (d === 0) {
@@ -108,8 +88,6 @@ export function ContributionGraph({
           dateISO,
           label: format(dt, "EEE, MMM d"),
           goals,
-          entries: ents,
-          count,
           isFuture,
         });
       }
@@ -145,75 +123,51 @@ export function ContributionGraph({
       currentStreak: current,
       bestStreak: best,
     };
-  }, [today, todayISO, goalCheckins, entryCounts, mode, frozenSet]);
+  }, [today, todayISO, goalCheckins, frozenSet]);
 
   const palette = isDark ? DARK_COLORS : LIGHT_COLORS;
 
   const selectedInfo = useMemo(() => {
     const targetISO = selectedDay ?? todayISO;
     const goals = goalCheckins[targetISO]?.length ?? 0;
-    const ents = entryCounts[targetISO] ?? 0;
     const isFrozen = frozenSet.has(targetISO);
     const dt = new Date(`${targetISO}T12:00:00`);
     return {
       dateISO: targetISO,
       label: Number.isNaN(dt.getTime()) ? targetISO : format(dt, "EEE, MMM d"),
       goals,
-      ents,
       isFrozen,
     };
-  }, [selectedDay, todayISO, goalCheckins, entryCounts, frozenSet]);
+  }, [selectedDay, todayISO, goalCheckins, frozenSet]);
 
   return (
-    <section className="rounded-2xl border border-border bg-card p-5 shadow-soft space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <section className="glass-card rounded-3xl p-6 space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h2 className="font-serif text-lg font-bold">Consistency</h2>
-          <p className="text-xs text-muted-foreground tabular-nums">
-            {totalCount}{" "}
-            {mode === "goals"
-              ? "goal check-ins"
-              : mode === "entries"
-              ? "entries"
-              : "activities"}{" "}
-            in the last {WEEKS} weeks
+          <h2 className="type-h3 text-foreground">Daily Goal Consistency</h2>
+          <p className="mt-1 type-micro text-muted-foreground">
+            {totalCount} goal {totalCount === 1 ? "check-in" : "check-ins"} in the last {WEEKS} weeks
           </p>
         </div>
 
         <button
           type="button"
           onClick={onToggleTodayGoal}
-          className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+          className={`inline-flex h-10 items-center gap-2 rounded-xl border px-4 type-micro font-semibold transition-colors tap ${
             todayCheckedIn
-              ? "border-primary bg-primary text-primary-foreground"
+              ? "border-primary bg-primary text-primary-foreground shadow-soft"
               : "border-primary/30 bg-primary/10 text-primary hover:bg-primary/15"
           }`}
         >
-          <Check className="h-3.5 w-3.5" />
+          <Check className="h-4 w-4" />
           {todayCheckedIn ? "Goal done today" : "Check in goal today"}
         </button>
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="inline-flex rounded-lg border border-border bg-muted/50 p-0.5">
-          {(["both", "goals", "entries"] as const).map((m) => {
-            const active = mode === m;
-            return (
-              <button
-                key={m}
-                type="button"
-                onClick={() => setMode(m)}
-                className={`rounded-md px-2.5 py-1 text-xs capitalize transition-colors ${
-                  active
-                    ? "bg-card font-semibold text-foreground shadow-xs"
-                    : "text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                {m}
-              </button>
-            );
-          })}
-        </div>
+        <span className="text-xs text-muted-foreground">
+          Tracks daily goal check-ins only
+        </span>
 
         <div className="flex items-center gap-3 text-xs">
           <span className="inline-flex items-center gap-1 font-medium text-foreground tabular-nums">
@@ -226,7 +180,7 @@ export function ContributionGraph({
         </div>
       </div>
 
-      <div className="overflow-x-auto pb-1">
+      <div className="no-scrollbar overflow-x-auto pb-1">
         <div className="inline-flex flex-col gap-1.5">
           <div className="flex pl-7">
             {columns.map((_, wIdx) => {
@@ -250,7 +204,7 @@ export function ContributionGraph({
               {columns.map((col, wIdx) => (
                 <div key={wIdx} className="flex flex-col gap-[3px]">
                   {col.map((cell) => {
-                    const level = cell.isFuture ? 0 : getLevel(cell.count);
+                    const level = cell.isFuture ? 0 : getLevel(cell.goals);
                     const isFrozen = !cell.isFuture && frozenSet.has(cell.dateISO);
                     const isSelected = selectedDay === cell.dateISO;
                     return (
@@ -258,7 +212,7 @@ export function ContributionGraph({
                         key={cell.dateISO}
                         type="button"
                         disabled={cell.isFuture}
-                        title={`${cell.label}: ${cell.goals} goals, ${cell.entries} entries${isFrozen ? " (Frozen)" : ""}`}
+                        title={`${cell.label}: ${cell.goals > 0 ? "Checked in" : isFrozen ? "Frozen" : "No check-in"}`}
                         onClick={() => setSelectedDay(cell.dateISO)}
                         style={{
                           backgroundColor: cell.isFuture
@@ -287,9 +241,12 @@ export function ContributionGraph({
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-3 text-xs text-muted-foreground">
         <div className="flex flex-wrap items-center gap-2">
           <span className="tabular-nums">
-            {selectedInfo.label}: {selectedInfo.goals} goal{selectedInfo.goals === 1 ? "" : "s"},{" "}
-            {selectedInfo.ents} {selectedInfo.ents === 1 ? "entry" : "entries"}
-            {selectedInfo.isFrozen ? " · Frozen" : ""}
+            {selectedInfo.label}:{" "}
+            {selectedInfo.goals > 0
+              ? `Goal checked in (${selectedInfo.goals})`
+              : selectedInfo.isFrozen
+              ? "Streak frozen"
+              : "No check-in"}
           </span>
           {onToggleFreezeDate && (
             <button

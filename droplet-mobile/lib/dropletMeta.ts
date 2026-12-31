@@ -1,4 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { supabase } from "@/integrations/supabase/client";
 
 export type TargetStatus = "active" | "completed" | "archived" | "cancelled";
 
@@ -439,12 +440,88 @@ export async function getGoalReminders(): Promise<Record<string, GoalReminderSch
   }
 }
 
+async function backupGoalMetaToCloud(patch: Record<string, any>) {
+  try {
+    await supabase.auth.updateUser({ data: patch });
+  } catch {
+    // Non-blocking cloud backup
+  }
+}
+
+export async function hydrateGoalMetaFromUser(
+  userMeta: Record<string, any> | undefined | null
+): Promise<{
+  reminders: Record<string, GoalReminderSchedule>;
+  checkins: GoalCheckinsMap;
+  freezes: string[];
+}> {
+  const [localRem, localChk, localFrz] = await Promise.all([
+    getGoalReminders(),
+    getGoalCheckins(),
+    getGoalFreezes(),
+  ]);
+
+  let reminders = localRem;
+  if (userMeta?.goal_reminders && typeof userMeta.goal_reminders === "object") {
+    reminders = { ...userMeta.goal_reminders, ...localRem };
+    await AsyncStorage.setItem(GOAL_REMINDERS_KEY, JSON.stringify(reminders));
+  }
+
+  let checkins = localChk;
+  if (userMeta?.goal_checkins && typeof userMeta.goal_checkins === "object") {
+    const merged: GoalCheckinsMap = { ...userMeta.goal_checkins };
+    for (const [k, v] of Object.entries(localChk)) {
+      const existing = Array.isArray(merged[k]) ? merged[k] : [];
+      merged[k] = Array.from(new Set([...existing, ...(Array.isArray(v) ? v : [])]));
+    }
+    checkins = merged;
+    await AsyncStorage.setItem(GOAL_CHECKINS_KEY, JSON.stringify(checkins));
+  }
+
+  let freezes = localFrz;
+  if (Array.isArray(userMeta?.goal_freezes)) {
+    freezes = Array.from(new Set([...userMeta.goal_freezes, ...localFrz]));
+    await AsyncStorage.setItem(GOAL_FREEZES_KEY, JSON.stringify(freezes));
+  }
+
+  return { reminders, checkins, freezes };
+}
+
+export function calculateGoalStreak(
+  checkins: GoalCheckinsMap,
+  frozenDates: string[] = []
+): number {
+  const frozenSet = new Set(frozenDates);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const isoForOffset = (daysAgo: number) => {
+    const d = new Date();
+    d.setDate(d.getDate() - daysAgo);
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  };
+
+  let streak = 0;
+  for (let i = 0; i < 365; i++) {
+    const iso = isoForOffset(i);
+    const active = (checkins[iso]?.length ?? 0) > 0 || frozenSet.has(iso);
+    if (active) {
+      streak++;
+    } else if (i === 0) {
+      // Allow today to remain unchecked without breaking yesterday's ongoing streak
+      continue;
+    } else {
+      break;
+    }
+  }
+  return streak;
+}
+
 export async function saveGoalReminder(
   reminder: GoalReminderSchedule
 ): Promise<Record<string, GoalReminderSchedule>> {
   const all = await getGoalReminders();
   all[reminder.goalId] = reminder;
   await AsyncStorage.setItem(GOAL_REMINDERS_KEY, JSON.stringify(all));
+  backupGoalMetaToCloud({ goal_reminders: all });
   return all;
 }
 
@@ -454,6 +531,7 @@ export async function removeGoalReminder(
   const all = await getGoalReminders();
   delete all[goalId];
   await AsyncStorage.setItem(GOAL_REMINDERS_KEY, JSON.stringify(all));
+  backupGoalMetaToCloud({ goal_reminders: all });
   return all;
 }
 
@@ -484,10 +562,11 @@ export async function toggleGoalCheckin(
     all[dateISO] = list;
   }
   await AsyncStorage.setItem(GOAL_CHECKINS_KEY, JSON.stringify(all));
+  backupGoalMetaToCloud({ goal_checkins: all });
   return all;
 }
 
-export const MAX_FREEZES_PER_MONTH = 2;
+export const MAX_FREEZES_PER_MONTH = 5;
 const GOAL_FREEZES_KEY = "droplet-goal-freezes-v1";
 
 export async function getGoalFreezes(): Promise<string[]> {
@@ -512,6 +591,7 @@ export async function toggleGoalFreeze(
   if (idx >= 0) {
     const next = current.filter((d) => d !== dateISO);
     await AsyncStorage.setItem(GOAL_FREEZES_KEY, JSON.stringify(next));
+    backupGoalMetaToCloud({ goal_freezes: next });
     return { dates: next, added: false };
   }
   const monthPrefix = dateISO.slice(0, 7);
@@ -520,5 +600,22 @@ export async function toggleGoalFreeze(
   }
   const next = [...current, dateISO];
   await AsyncStorage.setItem(GOAL_FREEZES_KEY, JSON.stringify(next));
+  backupGoalMetaToCloud({ goal_freezes: next });
   return { dates: next, added: true };
+}
+
+export async function clearAllGoalMeta(): Promise<void> {
+  await AsyncStorage.multiRemove([
+    GOAL_REMINDERS_KEY,
+    GOAL_CHECKINS_KEY,
+    GOAL_FREEZES_KEY,
+    TARGET_STATUS_KEY,
+    BEHAVIOUR_ARCHIVED_KEY,
+    SAVED_DRAFTS_KEY,
+  ]);
+  await backupGoalMetaToCloud({
+    goal_reminders: {},
+    goal_checkins: {},
+    goal_freezes: [],
+  });
 }

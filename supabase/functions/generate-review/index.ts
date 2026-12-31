@@ -1,9 +1,11 @@
 // @ts-nocheck
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
-const corsHeaders = {
+const securityHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+  "X-Content-Type-Options": "nosniff",
 };
 
 const DEFAULT_BEHAVIOURS = [
@@ -14,24 +16,34 @@ const DEFAULT_BEHAVIOURS = [
   "Continuous Improvement",
 ];
 
+const VALID_MODES = new Set([
+  "analysis",
+  "parse_entry",
+  "daily_actions",
+  "weekly_recap",
+  "multi_week",
+  "draft",
+]);
+
+const VALID_CATEGORIES = new Set(["leadership", "delivery", "collaboration", "learning", "other"]);
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const MAX_REVIEWS_PER_WEEK = 25;
+
+function sanitizeLanguage(lang: unknown): string {
+  if (typeof lang !== "string") return "English";
+  const cleaned = lang.replace(/[^a-zA-Z0-9\s\-()]/g, "").trim().slice(0, 32);
+  return cleaned || "English";
+}
+
 Deno.serve(async (req) => {
-  if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
+  if (req.method === "OPTIONS") return new Response(null, { headers: securityHeaders });
+  if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
 
   try {
-    const body = await req.json();
-    const {
-      mode = "analysis",
-      start_date,
-      end_date,
-      categories,
-      content,
-      draft_type,
-      custom_prompt,
-      output_language = "English",
-    } = body;
-
     const authHeader = req.headers.get("Authorization");
-    if (!authHeader) return json({ error: "Unauthorized" }, 401);
+    if (!authHeader || !authHeader.startsWith("Bearer ")) {
+      return json({ error: "Unauthorized" }, 401);
+    }
 
     const supabase = createClient(
       Deno.env.get("SUPABASE_URL")!,
@@ -39,17 +51,34 @@ Deno.serve(async (req) => {
       { global: { headers: { Authorization: authHeader } } }
     );
 
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) return json({ error: "Unauthorized" }, 401);
+    const { data: { user }, error: authErr } = await supabase.auth.getUser();
+    if (authErr || !user) return json({ error: "Unauthorized" }, 401);
 
     const GROQ_API_KEY = Deno.env.get("GROQ_API_KEY");
     if (!GROQ_API_KEY) {
-      return json({ error: "AI service not configured. Set GROQ_API_KEY as a Supabase secret." }, 500);
+      return json({ error: "AI service not configured" }, 500);
     }
 
-    const handle = user.email?.split("@")[0] ?? "the user";
+    let body: any = {};
+    try {
+      body = await req.json();
+    } catch {
+      return json({ error: "Invalid JSON request body" }, 400);
+    }
 
-    // Dynamically discover active chat models available to this GROQ_API_KEY
+    const mode = typeof body.mode === "string" && VALID_MODES.has(body.mode) ? body.mode : "analysis";
+    const start_date = typeof body.start_date === "string" ? body.start_date.trim() : "";
+    const end_date = typeof body.end_date === "string" ? body.end_date.trim() : "";
+    const categories = Array.isArray(body.categories)
+      ? body.categories.filter((c: unknown) => typeof c === "string" && VALID_CATEGORIES.has(c))
+      : [];
+    const content = typeof body.content === "string" ? body.content.trim().slice(0, 8000) : "";
+    const draft_type = typeof body.draft_type === "string" ? body.draft_type.trim().slice(0, 32) : "custom";
+    const custom_prompt = typeof body.custom_prompt === "string" ? body.custom_prompt.trim().slice(0, 1000) : "";
+    const output_language = sanitizeLanguage(body.output_language);
+
+    const handle = (user.email?.split("@")[0] ?? "the user").replace(/[^\w.\- ]/g, "").slice(0, 40) || "the user";
+
     async function getActiveGroqModels(): Promise<string[]> {
       const defaults = [
         "openai/gpt-oss-120b",
@@ -63,15 +92,15 @@ Deno.serve(async (req) => {
           headers: { Authorization: `Bearer ${GROQ_API_KEY}` },
         });
         if (!res.ok) return defaults;
-        const json = await res.json();
-        const ids: string[] = (json?.data || [])
+        const jsonRes = await res.json();
+        const ids: string[] = (jsonRes?.data || [])
           .map((m: any) => String(m?.id || ""))
-          .filter((id: string) =>
-            id &&
-            !/whisper|embed|guard|tts|audio|vision|safeguard|prompt-guard|orpheus/i.test(id)
+          .filter(
+            (id: string) =>
+              id &&
+              !/whisper|embed|guard|tts|audio|vision|safeguard|prompt-guard|orpheus/i.test(id)
           );
         if (ids.length === 0) return defaults;
-        // Prefer strong general-purpose chat models first
         const preferred = defaults.filter((d) => ids.includes(d));
         const rest = ids.filter((id) => !preferred.includes(id));
         return [...preferred, ...rest].slice(0, 6);
@@ -80,10 +109,8 @@ Deno.serve(async (req) => {
       }
     }
 
-    // Helper to call Groq JSON API with automatic model discovery & fallback
     async function callGroq(systemPrompt: string, userPrompt: string) {
       const models = await getActiveGroqModels();
-      let lastErr = "AI service error";
 
       for (const model of models) {
         const aiRes = await fetch("https://api.groq.com/openai/v1/chat/completions", {
@@ -108,35 +135,27 @@ Deno.serve(async (req) => {
           const aiData = await aiRes.json();
           let raw = aiData.choices?.[0]?.message?.content || "{}";
           raw = raw.replace(/^```json\s*/i, "").replace(/^```\s*/i, "").replace(/```\s*$/i, "").trim();
-          JSON.parse(raw); // validate JSON
+          JSON.parse(raw);
           return raw;
         }
 
         if (aiRes.status === 429) {
-          throw new Error("Rate limit exceeded. Please try again in a moment.");
+          throw Object.assign(new Error("Rate limit exceeded. Please try again in a moment."), { status: 429 });
         }
 
         const t = await aiRes.text();
-        console.error(`Groq AI error (${model}):`, aiRes.status, t);
-        try {
-          const parsed = JSON.parse(t);
-          lastErr = `Groq ${aiRes.status} (${model}): ${parsed?.error?.message || t.slice(0, 160)}`;
-        } catch {
-          lastErr = `Groq ${aiRes.status} (${model}): ${t.slice(0, 160)}`;
-        }
-
-        // If auth key is invalid, no point retrying another model
+        console.error(`Groq AI error (${model}):`, aiRes.status, t.slice(0, 300));
         if (aiRes.status === 401 || aiRes.status === 403) {
-          throw new Error(lastErr);
+          throw Object.assign(new Error("AI provider authentication failed"), { status: 502 });
         }
       }
 
-      throw new Error(lastErr);
+      throw Object.assign(new Error("AI service temporarily unavailable"), { status: 502 });
     }
 
     // 1. Parse single entry into structured sections
     if (mode === "parse_entry") {
-      if (!content || !content.trim()) return json({ error: "Missing entry content." }, 400);
+      if (!content) return json({ error: "Missing entry content." }, 400);
       const raw = await callGroq(
         `You are a career coach structuring a daily work win entry. Respond ONLY with valid JSON. Write in ${output_language}.`,
         `Entry:\n"""${content}"""\n\nReturn JSON:\n{\n  "summary": ["1-4 concise bullet points summarizing what was done"],\n  "impact": "1-2 sentences describing measurable or practical impact",\n  "behaviours_detected": [{ "name": "<one of ${DEFAULT_BEHAVIOURS.join(", ")}>", "confidence": 60-98 }],\n  "suggested_challenges": ["0-3 optional plausible blockers/friction points inferred from the entry"],\n  "next_steps": ["2-3 concrete follow-up actions"]\n}`
@@ -160,24 +179,44 @@ Deno.serve(async (req) => {
       return json(JSON.parse(raw));
     }
 
-    // Fetch entries for range-based modes
+    // Range validation & weekly abuse quota for stored AI reviews/recaps/drafts
+    if (!DATE_RE.test(start_date) || !DATE_RE.test(end_date) || start_date > end_date) {
+      return json({ error: "Valid start_date and end_date (YYYY-MM-DD) are required." }, 400);
+    }
+
+    const sinceDate = new Date();
+    sinceDate.setDate(sinceDate.getDate() - 7);
+    const { count: weeklyCount } = await supabase
+      .from("reviews")
+      .select("id", { count: "exact", head: true })
+      .eq("user_id", user.id)
+      .gte("created_at", sinceDate.toISOString());
+
+    if ((weeklyCount ?? 0) >= MAX_REVIEWS_PER_WEEK) {
+      return json({ error: "Weekly AI review limit reached. Please try again later." }, 429);
+    }
+
     let query = supabase
       .from("entries")
-      .select("*")
+      .select("id, entry_date, category, content")
       .eq("user_id", user.id)
       .gte("entry_date", start_date)
       .lte("entry_date", end_date)
-      .order("entry_date", { ascending: true });
-    if (categories && categories.length > 0) query = query.in("category", categories);
+      .order("entry_date", { ascending: true })
+      .limit(250);
+    if (categories.length > 0) query = query.in("category", categories);
 
     const { data: entries, error } = await query;
-    if (error) throw error;
+    if (error) {
+      console.error("Entries query error:", error);
+      return json({ error: "Failed to load entries" }, 500);
+    }
     if (!entries || entries.length === 0) {
       return json({ error: "No entries found in the selected range." }, 400);
     }
 
     const entryLines = entries
-      .map((e: any) => `[id:${e.id}] [${e.entry_date}] (${e.category}) ${e.content}`)
+      .map((e: any) => `[id:${e.id}] [${e.entry_date}] (${e.category}) ${String(e.content).slice(0, 1200)}`)
       .join("\n");
 
     // 3. Weekly recap or multi-week progress report
@@ -194,7 +233,7 @@ Deno.serve(async (req) => {
           generated_text: raw,
           date_range_start: start_date,
           date_range_end: end_date,
-          categories_filter: categories || [],
+          categories_filter: categories,
         })
         .select()
         .single();
@@ -215,7 +254,7 @@ Deno.serve(async (req) => {
       const extra = custom_prompt ? `\nUser questions/instructions: ${custom_prompt}\n` : "";
       const raw = await callGroq(
         `You are a career coach preparing a ${label}. Respond ONLY with valid JSON. Write in ${output_language}.`,
-        `Date range: ${start_date} to ${end_date}\nTotal entries: ${entries.length}${extra}\nENTRIES:\n${entryLines}\n\nReturn JSON:\n{\n  "draft_type": "${draft_type || "custom"}",\n  "title": "${label}",\n  "date_range": { "start": "${start_date}", "end": "${end_date}" },\n  "sections": [\n    { "id": "sec-1", "title": "Wins & progress", "content": "bulleted or paragraph text grounded in the entries" },\n    { "id": "sec-2", "title": "Challenges & blockers", "content": "..." },\n    { "id": "sec-3", "title": "What I need from you", "content": "..." },\n    { "id": "sec-4", "title": "Discussion points", "content": "..." }\n  ]\n}`
+        `Date range: ${start_date} to ${end_date}\nTotal entries: ${entries.length}${extra}\nENTRIES:\n${entryLines}\n\nReturn JSON:\n{\n  "draft_type": "${draft_type}",\n  "title": "${label}",\n  "date_range": { "start": "${start_date}", "end": "${end_date}" },\n  "sections": [\n    { "id": "sec-1", "title": "Wins & progress", "content": "bulleted or paragraph text grounded in the entries" },\n    { "id": "sec-2", "title": "Challenges & blockers", "content": "..." },\n    { "id": "sec-3", "title": "What I need from you", "content": "..." },\n    { "id": "sec-4", "title": "Discussion points", "content": "..." }\n  ]\n}`
       );
       const { data: review, error: insertErr } = await supabase
         .from("reviews")
@@ -224,7 +263,7 @@ Deno.serve(async (req) => {
           generated_text: raw,
           date_range_start: start_date,
           date_range_end: end_date,
-          categories_filter: categories || [],
+          categories_filter: categories,
         })
         .select()
         .single();
@@ -277,7 +316,7 @@ Rules:
         generated_text: raw,
         date_range_start: start_date,
         date_range_end: end_date,
-        categories_filter: categories || [],
+        categories_filter: categories,
       })
       .select()
       .single();
@@ -285,14 +324,16 @@ Rules:
 
     return json({ review });
   } catch (e: any) {
-    console.error(e);
-    return json({ error: e.message || "Unknown error" }, 500);
+    console.error("generate-review error:", e);
+    const status = typeof e?.status === "number" ? e.status : 500;
+    const msg = status === 429 || status === 502 ? e.message : "Failed to generate review";
+    return json({ error: msg }, status);
   }
 });
 
 function json(body: any, status = 200) {
   return new Response(JSON.stringify(body), {
     status,
-    headers: { ...corsHeaders, "Content-Type": "application/json" },
+    headers: { ...securityHeaders, "Content-Type": "application/json" },
   });
 }

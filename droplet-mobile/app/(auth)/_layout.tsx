@@ -13,9 +13,9 @@ export default function AuthLayout() {
     );
   }
 
-  // Already logged in → go to app
+  // Already logged in → go to Droplet Homepage chooser
   if (user) {
-    return <Redirect href="/(tabs)" />;
+    return <Redirect href={"/home" as any} />;
   }
 
   return (

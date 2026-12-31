@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Wordmark } from "@/components/Logo";
+import { AmbientLightLayer } from "@/components/PublicChrome";
 import { useAuth } from "@/lib/auth";
 import { toast } from "sonner";
 import { Eye, EyeOff } from "lucide-react";
@@ -22,48 +23,87 @@ function SignUp() {
   const [show, setShow] = useState(false);
   const [loading, setLoading] = useState(false);
 
-  useEffect(() => { if (user) nav({ to: "/app" }); }, [user, nav]);
+  useEffect(() => {
+    if (user) nav({ to: "/app" });
+  }, [user, nav]);
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     setLoading(true);
     const { error } = await supabase.auth.signUp({
-      email, password,
+      email,
+      password,
       options: { emailRedirectTo: `${window.location.origin}/app` },
     });
     setLoading(false);
     if (error) return toast.error(error.message);
-    toast.success("Account created! Welcome to Droplet.");
+    toast.success("Account created");
     window.location.href = "/app";
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background px-4 py-10">
-      <div className="w-full max-w-sm">
-        <Link to="/" className="mb-8 flex justify-center"><Wordmark /></Link>
-        <div className="rounded-2xl border border-border bg-card p-6 shadow-sm sm:p-8">
-          <h1 className="text-2xl font-bold">Create your account</h1>
-          <p className="mt-1 text-sm text-muted-foreground">Start logging your wins today.</p>
+    <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-background px-4 py-12">
+      <AmbientLightLayer variant="hero" />
+      <div className="relative z-10 w-full max-w-sm">
+        <Link to="/" className="mb-8 flex justify-center">
+          <Wordmark />
+        </Link>
+        <div className="glass-elevated rounded-3xl p-8">
+          <h1 className="type-h2 text-foreground">Create your account</h1>
+          <p className="mt-1 type-meta text-muted-foreground">Start logging your wins today.</p>
           <form onSubmit={onSubmit} className="mt-6 space-y-4">
             <div>
-              <Label htmlFor="email">Email</Label>
-              <Input id="email" type="email" required value={email} onChange={e => setEmail(e.target.value)} className="mt-1.5 h-11" autoComplete="email" />
+              <Label htmlFor="email" className="type-meta font-medium">
+                Email
+              </Label>
+              <Input
+                id="email"
+                type="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                className="mt-2 h-12 rounded-xl"
+                autoComplete="email"
+              />
             </div>
             <div>
-              <Label htmlFor="password">Password</Label>
-              <div className="relative mt-1.5">
-                <Input id="password" type={show ? "text" : "password"} required minLength={6} value={password} onChange={e => setPassword(e.target.value)} className="h-11 pr-10" autoComplete="new-password" />
-                <button type="button" onClick={() => setShow(s => !s)} className="absolute right-2 top-1/2 -translate-y-1/2 p-2 text-muted-foreground" aria-label="Toggle password">
+              <Label htmlFor="password" className="type-meta font-medium">
+                Password
+              </Label>
+              <div className="relative mt-2">
+                <Input
+                  id="password"
+                  type={show ? "text" : "password"}
+                  required
+                  minLength={6}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  className="h-12 rounded-xl pr-12"
+                  autoComplete="new-password"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShow((s) => !s)}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:text-foreground"
+                  aria-label="Toggle password"
+                >
                   {show ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                 </button>
               </div>
             </div>
-            <Button type="submit" disabled={loading} className="h-11 w-full rounded-full bg-gradient-brand text-primary-foreground shadow-elegant tap">
+            <Button
+              type="submit"
+              disabled={loading}
+              className="mt-2 h-12 w-full rounded-2xl bg-primary font-medium text-primary-foreground shadow-elegant tap"
+            >
               {loading ? "Creating…" : "Create account"}
             </Button>
           </form>
-          <p className="mt-6 text-center text-sm text-muted-foreground">
-            Already have an account? <Link to="/login" className="font-medium text-primary">Log in</Link>
+          <p className="mt-6 text-center type-meta text-muted-foreground">
+            Already have an account?{" "}
+            <Link to="/login" className="font-semibold text-primary hover:underline">
+              Log in
+            </Link>
           </p>
         </div>
       </div>

@@ -9,7 +9,7 @@
   </p>
 
   <p>
-    <img alt="Version" src="https://img.shields.io/badge/release-v1.4.0-ea580c?style=flat-square" />
+    <img alt="Version" src="https://img.shields.io/badge/release-v1.5.0-ea580c?style=flat-square" />
     <img alt="Web" src="https://img.shields.io/badge/web-TanStack%20Start%20%2B%20React%2019-ea580c?style=flat-square" />
     <img alt="Mobile" src="https://img.shields.io/badge/android-Expo%20%2B%20React%20Native-ff9100?style=flat-square" />
     <img alt="Backend" src="https://img.shields.io/badge/backend-Supabase%20%2B%20Groq-1c1917?style=flat-square" />

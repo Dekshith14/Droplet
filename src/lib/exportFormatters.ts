@@ -185,6 +185,7 @@ export function buildPerformanceReviewHtml(input: ReviewExportInput): string {
 <html>
 <head>
   <meta charset="utf-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline';" />
   <title>Droplet Performance Review — ${escapeHtml(input.periodLabel)}</title>
   <style>
     body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #1c1917; background: #ffffff; margin: 32px; line-height: 1.5; }

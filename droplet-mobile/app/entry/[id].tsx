@@ -10,7 +10,7 @@ import {
   KeyboardAvoidingView,
   Platform,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { format, parseISO, subDays } from "date-fns";
@@ -29,7 +29,12 @@ import {
 } from "lucide-react-native";
 import Toast from "react-native-toast-message";
 import { CATEGORIES, type CategoryValue } from "@/lib/categories";
-import { CategoryBadge, CategoryIcon, CARD_SHADOW } from "@/components/ui";
+import {
+  AmbientHeroGlow,
+  CategoryBadge,
+  CategoryIcon,
+  useGlassStyles,
+} from "@/components/ui";
 import {
   type EntryMeta,
   buildFallbackEntryMeta,
@@ -42,17 +47,34 @@ export default function EntryDetailScreen() {
   const router = useRouter();
   const qc = useQueryClient();
   const { user } = useAuth();
+  const insets = useSafeAreaInsets();
+  const { isDark, panel, elevated } = useGlassStyles();
+
+  const cachedList = qc.getQueryData<any[]>(["entries", user?.id]);
+  const cachedHit = cachedList?.find((e) => e.id === id) ?? null;
 
   const { data: entry, isLoading } = useQuery({
     queryKey: ["entry", id],
+    initialData: cachedHit ?? undefined,
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from("entries")
-        .select("*")
-        .eq("id", id!)
-        .maybeSingle();
-      if (error) throw error;
-      return data;
+      if (typeof id === "string" && id.startsWith("offline-")) {
+        return cachedHit;
+      }
+      try {
+        const { data, error } = await supabase
+          .from("entries")
+          .select("*")
+          .eq("id", id!)
+          .maybeSingle();
+        if (error) {
+          if (cachedHit) return cachedHit;
+          throw error;
+        }
+        return data ?? cachedHit;
+      } catch (e) {
+        if (cachedHit) return cachedHit;
+        throw e;
+      }
     },
     enabled: !!user && !!id,
   });
@@ -162,44 +184,57 @@ export default function EntryDetailScreen() {
 
   if (isLoading) {
     return (
-      <SafeAreaView className="flex-1 items-center justify-center bg-background">
+      <View className="flex-1 items-center justify-center bg-background">
+        <AmbientHeroGlow height={260} />
         <ActivityIndicator color="#ea580c" />
-      </SafeAreaView>
+      </View>
     );
   }
 
   if (!entry) {
     return (
-      <SafeAreaView className="flex-1 items-center justify-center bg-background px-6">
+      <View className="flex-1 items-center justify-center bg-background px-6">
+        <AmbientHeroGlow height={260} />
         <Text className="text-[15px] text-muted-foreground">Entry not found.</Text>
         <Pressable onPress={() => router.back()} className="mt-4 rounded-xl bg-primary px-4 py-2.5">
           <Text className="font-semibold text-white">Go back</Text>
         </Pressable>
-      </SafeAreaView>
+      </View>
     );
   }
 
   return (
-    <SafeAreaView className="flex-1 bg-background" edges={["top", "bottom"]}>
+    <View className="flex-1 bg-background">
+      <AmbientHeroGlow height={280} />
       <KeyboardAvoidingView
         className="flex-1"
         behavior={Platform.OS === "ios" ? "padding" : "height"}
       >
         {/* Header */}
-        <View className="flex-row items-center justify-between border-b border-border px-5 py-3.5">
+        <View
+          style={{
+            paddingTop: insets.top + 8,
+            paddingHorizontal: 16,
+            paddingBottom: 16,
+            borderBottomWidth: 1,
+            borderBottomColor: isDark ? "rgba(255,255,255,0.08)" : "rgba(28,25,23,0.06)",
+          }}
+          className="flex-row items-center justify-between"
+        >
           <Pressable
             onPress={() => router.back()}
             hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            className="flex-row items-center gap-1 py-1 pr-2"
+            className="h-10 flex-row items-center gap-1 pr-2"
           >
-            <ChevronLeft size={18} color="#334155" />
+            <ChevronLeft size={18} color={isDark ? "#d6d3d1" : "#334155"} />
             <Text className="text-[14px] font-medium text-foreground">Back</Text>
           </Pressable>
           <Pressable
             onPress={() => setDatePickerOpen((v) => !v)}
-            className="flex-row items-center gap-1.5 rounded-xl border border-border bg-card px-3 py-1.5"
+            style={panel}
+            className="h-10 flex-row items-center gap-2 rounded-xl px-4"
           >
-            <Calendar size={13} color="#ea580c" />
+            <Calendar size={14} color="#ea580c" />
             <Text className="text-[13px] font-medium text-foreground">
               {format(parseISO(entry.entry_date), "EEE, MMM d")}
             </Text>
@@ -207,7 +242,7 @@ export default function EntryDetailScreen() {
         </View>
 
         {datePickerOpen && (
-          <View className="border-b border-border bg-card px-5 py-3">
+          <View className="border-b border-border/60 bg-card/85 px-4 py-3">
             <Text className="mb-2 text-[12px] font-medium text-muted-foreground">
               Change entry date
             </Text>
@@ -234,12 +269,17 @@ export default function EntryDetailScreen() {
 
         <ScrollView
           className="flex-1"
-          contentContainerStyle={{ padding: 20, gap: 14, paddingBottom: 40 }}
+          contentContainerStyle={{
+            paddingHorizontal: 16,
+            paddingTop: 16,
+            gap: 16,
+            paddingBottom: Math.max(insets.bottom, 16) + 32,
+          }}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
           {/* Transcript */}
-          <View style={CARD_SHADOW} className="rounded-2xl border border-border bg-card p-5">
+          <View style={elevated} className="rounded-3xl p-6">
             <View className="mb-3 flex-row items-center justify-between">
               <Text className="text-[17px] font-serif text-foreground">Transcript</Text>
               <View className="flex-row gap-2">
@@ -319,7 +359,7 @@ export default function EntryDetailScreen() {
           </View>
 
           {/* What I did */}
-          <View style={CARD_SHADOW} className="rounded-2xl border border-border bg-card p-5">
+          <View style={panel} className="rounded-3xl p-6">
             <View className="mb-3 flex-row items-center justify-between">
               <Text className="text-[17px] font-serif text-foreground">What I did</Text>
               {editingSection === null && (
@@ -373,7 +413,7 @@ export default function EntryDetailScreen() {
           </View>
 
           {/* Impact */}
-          <View style={CARD_SHADOW} className="rounded-2xl border border-border bg-card p-5">
+          <View style={panel} className="rounded-3xl p-6">
             <View className="mb-2 flex-row items-center justify-between">
               <Text className="text-[17px] font-serif text-foreground">Impact</Text>
               {editingSection === null && (
@@ -419,7 +459,7 @@ export default function EntryDetailScreen() {
           </View>
 
           {/* Behaviours Detected */}
-          <View style={CARD_SHADOW} className="rounded-2xl border border-border bg-card p-5">
+          <View style={panel} className="rounded-3xl p-6">
             <Text className="mb-3 text-[17px] font-serif text-foreground">
               Behaviours detected
             </Text>
@@ -439,7 +479,7 @@ export default function EntryDetailScreen() {
           </View>
 
           {/* Anything tough? */}
-          <View style={CARD_SHADOW} className="rounded-2xl border border-border bg-card p-5">
+          <View style={panel} className="rounded-3xl p-6">
             <Text className="text-[17px] font-serif text-foreground">Anything tough?</Text>
             <Text className="mt-1 text-[12px] text-muted-foreground">
               Optional — capture blockers, friction, or things that didn't go well.
@@ -489,7 +529,7 @@ export default function EntryDetailScreen() {
           </View>
 
           {/* Next Steps */}
-          <View style={CARD_SHADOW} className="rounded-2xl border border-primary-border bg-primary-soft p-5">
+          <View style={panel} className="rounded-3xl border border-primary-border bg-primary-soft/85 p-6">
             <View className="mb-3 flex-row items-center justify-between">
               <Text className="text-[17px] font-serif text-foreground">Next steps</Text>
               {editingSection === null && (
@@ -568,6 +608,6 @@ export default function EntryDetailScreen() {
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
-    </SafeAreaView>
+    </View>
   );
 }

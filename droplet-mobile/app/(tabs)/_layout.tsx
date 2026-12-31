@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
-import { Tabs, Redirect } from "expo-router";
+import { Tabs, Redirect, useGlobalSearchParams } from "expo-router";
 import { useAuth } from "@/lib/auth";
+import { getChosenWorkspace, setChosenWorkspace } from "@/lib/workspace";
 import { useTheme } from "@/lib/theme";
 import { View, ActivityIndicator, Pressable, Text, Platform } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -11,9 +12,10 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 import { Clock, RotateCcw, Activity, Settings, Home } from "lucide-react-native";
+import { getGlassDockStyle } from "@/components/ui";
 
 export const TAB_BAR_HEIGHT = 64;
-export const TAB_BAR_BOTTOM_MARGIN = 12;
+export const TAB_BAR_BOTTOM_MARGIN = 16;
 
 const MOTION = { duration: 220, easing: Easing.out(Easing.cubic) };
 
@@ -167,16 +169,14 @@ function CustomTabBar({ state, descriptors, navigation }: any) {
           const w = e.nativeEvent.layout.width;
           if (w > 0 && Math.abs(w - barWidth) > 1) setBarWidth(w);
         }}
-        style={{
-          height: TAB_BAR_HEIGHT,
-          shadowColor: "#1c1917",
-          shadowOffset: { width: 0, height: 8 },
-          shadowOpacity: isDark ? 0.28 : 0.08,
-          shadowRadius: 20,
-          elevation: 8,
-          paddingHorizontal: horizontalPadding,
-        }}
-        className="relative flex-row items-center justify-between rounded-[22px] border border-border bg-card"
+        style={[
+          getGlassDockStyle(isDark),
+          {
+            height: TAB_BAR_HEIGHT,
+            paddingHorizontal: horizontalPadding,
+          },
+        ]}
+        className="relative flex-row items-center justify-between rounded-[24px]"
       >
         {/* Sliding active indicator pill */}
         {slotWidth > 0 && (
@@ -239,6 +239,7 @@ function CustomTabBar({ state, descriptors, navigation }: any) {
 
 export default function TabsLayout() {
   const { user, loading } = useAuth();
+  const { action } = useGlobalSearchParams<{ action?: string }>();
 
   if (loading) {
     return (
@@ -250,6 +251,13 @@ export default function TabsLayout() {
 
   if (!user) {
     return <Redirect href="/(auth)/login" />;
+  }
+
+  // Deep links from home screen widget bypass the chooser into Professional
+  if (action === "record" || action === "log") {
+    if (!getChosenWorkspace()) setChosenWorkspace("professional");
+  } else if (!getChosenWorkspace()) {
+    return <Redirect href={"/home" as any} />;
   }
 
   return (

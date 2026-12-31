@@ -27,6 +27,63 @@ export const LATEST_ANDROID_APK_URL = "/downloads/droplet-latest.apk";
  */
 export const RELEASES: ReleaseEntry[] = [
   {
+    version: "v1.6.0",
+    date: "Dec 31, 2026",
+    title: "Droplet Homepage, Personal Space & Interactive Wellness Widgets",
+    summary:
+      "Major workspace update uniting Droplet Professional work tracking with the Ambitious Planner 2027 Personal suite: adds a Droplet Homepage chooser, segmented mode & theme switching, offline NLP planning, anatomical Workout body selector, pouring Water glass physics, Focus ring, customizable layout placement, and a clean grid-free UI.",
+    platforms: ["Android", "Web", "Backend"],
+    apkUrl: LATEST_ANDROID_APK_URL,
+    apkSize: "14.93 MB (arm64-v8a)",
+    changes: [
+      { type: "Added", text: "Droplet Homepage launcher choosing between Personal (goals, habits, planner, wellness, streaks) and Professional (daily work wins, recaps, patterns, reviews)." },
+      { type: "Added", text: "Interactive Personal Wellness Suite across Web & Android: tappable 3D Workout anatomy body (front & back), sloshing pouring Water glass animation, and persistent Focus Pomodoro ring." },
+      { type: "Added", text: "Offline single-sentence NLP capture (with voice on Web), Week/Month/Later scheduling, Goals with milestones & progress, Journal, and .ics calendar / JSON backup exports." },
+      { type: "Added", text: "Customizable Today layout on Web (drag-and-drop, 2 Columns / 4 Across / Stacked, Wide/Half, hide/restore) and Mobile (reorder, Half/Full row sizing, hide/restore) synced with planner state." },
+      { type: "Added", text: "Personal Planner Supabase cloud sync migration (public.personal_planner_state) with strict owner-only RLS policies." },
+      { type: "Improved", text: "Moved Daily Goal Consistency heatmap, streaks, and multi-stage reminders exclusively into Personal, unified every surface in Sunkissed Orange, replaced horizontal day scrolling with an aligned 7-day selector, added segmented Personal/Pro + Light/Dark top controls, and removed background grid lines." },
+    ],
+  },
+  {
+    version: "v1.5.1",
+    date: "Dec 27, 2026",
+    title: "Offline Mode, Native Persistent Alarms & 5 Monthly Freezes",
+    summary:
+      "Reliability update adding full offline viewing and entry queuing on Android, a 100% native AlarmManager notification engine that fires offline and stays in the notification shade until acted on, a launch freeze fix, and 5 monthly streak freezes across Web and Mobile.",
+    platforms: ["Android", "Web"],
+    apkUrl: LATEST_ANDROID_APK_URL,
+    apkSize: "14.67 MB (arm64-v8a)",
+    changes: [
+      { type: "Added", text: "Full offline app support on Android: persistent session snapshot, 30-day cached queries across all screens, and automatic syncing for entries logged offline." },
+      { type: "Added", text: "Native Android AlarmManager.setAlarmClock reminder engine with boot persistence and WakeLock support so notifications fire reliably with zero network." },
+      { type: "Added", text: "Persistent goal reminder notifications past the scheduled goal time with one-tap Mark Done and Dismiss actions." },
+      { type: "Improved", text: "Increased Goal Streak Freeze allowance from 2 to 5 grace days per month on both Web and Android." },
+      { type: "Fixed", text: "Fixed rare infinite timer reset on the Android launch intro overlay when background session sync completed mid-animation." },
+    ],
+  },
+  {
+    version: "v1.5.0",
+    date: "Dec 25, 2026",
+    title: "Android Widget, Streak Freeze, 1-Click Exports & 14.65 MB Hardened Build",
+    summary:
+      "Major capability, reliability, and security update: adds an interactive Android Home Screen Widget, Goal Streak Freeze recovery, 1-click Slack/Email & PDF/Markdown exports, multi-day notification reliability, a refined launch animation, and cuts Android APK size by 82.6%.",
+    platforms: ["Android", "Web", "Backend"],
+    apkUrl: LATEST_ANDROID_APK_URL,
+    apkSize: "14.65 MB (arm64-v8a)",
+    changes: [
+      { type: "Added", text: "Native Android Home Screen Widget showing live goal streak, 7-day sunkissed heatmap squares, and 1-tap Mic & Quick Log shortcuts." },
+      { type: "Added", text: "Goal Streak Freeze / Recovery allowing 2 grace days per month directly inside the Daily Goal Consistency Graph on Web and Android." },
+      { type: "Added", text: "1-Click Manager Check-in exports for Slack and Email on Weekly Recaps and Drafts." },
+      { type: "Added", text: "Performance Review exports for Quarter PDF (with embedded SVG consistency heatmap) and Full-Year Markdown (.md)." },
+      { type: "Improved", text: "Pre-schedules a rolling multi-day horizon of exact Android goal alarms with USE_EXACT_ALARM & foreground resync, plus cloud metadata backup so reminders persist reliably." },
+      { type: "Improved", text: "Daily Check-in, Home streak, and Contribution Graph now track daily goal check-ins independently from weekly work entries." },
+      { type: "Improved", text: "Reduced Android release APK size from 84.0 MB down to 14.65 MB via arm64-v8a targeting, R8 shrinking, resource stripping, and native library compression." },
+      { type: "Improved", text: "Security hardening across the stack: release keystore signing, allowBackup=false, usesCleartextTraffic=false, strict Postgres RLS policies, CSP-isolated print exports, and Edge Function JWT/rate-limit enforcement." },
+      { type: "Fixed", text: "Fixed Android launch black screen / clipped logo with padded Android 12+ splash assets, dark/light theme matching, and a smooth Reanimated droplet launch sequence." },
+      { type: "Fixed", text: "Replaced the keyboard-obstructed target reminder time input with keyboard-free Hour/Minute steppers and closed-eyes static icons matching logo.svg." },
+    ],
+  },
+  {
     version: "v1.4.0",
     date: "Dec 16, 2026",
     title: "Sunkissed Orange identity, Goal Reminders & Consistency Graph",

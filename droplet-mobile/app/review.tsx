@@ -11,7 +11,7 @@ import {
   Platform,
   Linking,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { format, subDays } from "date-fns";
 import {
@@ -39,12 +39,14 @@ import {
   saveDraftDoc,
 } from "@/lib/dropletMeta";
 import { draftToSlack, draftToEmail } from "@/lib/exportFormatters";
-import { CARD_SHADOW } from "@/components/ui";
+import { AmbientHeroGlow, useGlassStyles } from "@/components/ui";
 
 export default function ReviewScreen() {
   const { type, view } = useLocalSearchParams<{ type?: string; view?: string }>();
   const router = useRouter();
   const { user } = useAuth();
+  const insets = useSafeAreaInsets();
+  const { isDark, panel, elevated } = useGlassStyles();
 
   const draftType = ((type as DraftType) || "one_on_one");
   const formatMeta =
@@ -128,21 +130,31 @@ export default function ReviewScreen() {
 
   if (view === "saved" && !doc) {
     return (
-      <SafeAreaView className="flex-1 bg-background" edges={["top", "bottom"]}>
-        <View className="flex-row items-center justify-between border-b border-border px-5 py-3.5">
+      <View className="flex-1 bg-background">
+        <AmbientHeroGlow height={260} />
+        <View
+          style={{
+            paddingTop: insets.top + 8,
+            paddingHorizontal: 16,
+            paddingBottom: 16,
+            borderBottomWidth: 1,
+            borderBottomColor: isDark ? "rgba(255,255,255,0.08)" : "rgba(28,25,23,0.06)",
+          }}
+          className="flex-row items-center justify-between"
+        >
           <Pressable
             onPress={() => router.back()}
-            className="flex-row items-center gap-1 py-1 pr-2"
+            className="h-10 flex-row items-center gap-1 pr-2"
           >
-            <ChevronLeft size={18} color="#334155" />
+            <ChevronLeft size={18} color={isDark ? "#d6d3d1" : "#334155"} />
             <Text className="text-[14px] font-medium text-foreground">Back</Text>
           </Pressable>
-          <Text className="text-[16px] font-serif text-foreground">
+          <Text className="text-[18px] font-serif text-foreground">
             Saved drafts
           </Text>
           <View className="w-12" />
         </View>
-        <ScrollView contentContainerStyle={{ padding: 20, gap: 10 }}>
+        <ScrollView contentContainerStyle={{ padding: 16, gap: 16, paddingBottom: Math.max(insets.bottom, 16) + 24 }}>
           {savedDrafts.length === 0 ? (
             <Text className="py-12 text-center text-[14px] text-muted-foreground">
               No saved drafts yet.
@@ -151,8 +163,8 @@ export default function ReviewScreen() {
             savedDrafts.map((d) => (
               <View
                 key={d.id}
-                style={CARD_SHADOW}
-                className="flex-row items-center justify-between rounded-2xl border border-border bg-card p-4"
+                style={panel}
+                className="flex-row items-center justify-between rounded-2xl p-4"
               >
                 <Pressable onPress={() => setDoc(d)} className="flex-1 pr-2">
                   <Text className="text-[15px] font-semibold text-foreground">
@@ -175,22 +187,32 @@ export default function ReviewScreen() {
             ))
           )}
         </ScrollView>
-      </SafeAreaView>
+      </View>
     );
   }
 
   return (
-    <SafeAreaView className="flex-1 bg-background" edges={["top", "bottom"]}>
+    <View className="flex-1 bg-background">
+      <AmbientHeroGlow height={260} />
       <KeyboardAvoidingView
         className="flex-1"
         behavior={Platform.OS === "ios" ? "padding" : "height"}
       >
-        <View className="flex-row items-center justify-between border-b border-border px-5 py-3.5">
+        <View
+          style={{
+            paddingTop: insets.top + 8,
+            paddingHorizontal: 16,
+            paddingBottom: 16,
+            borderBottomWidth: 1,
+            borderBottomColor: isDark ? "rgba(255,255,255,0.08)" : "rgba(28,25,23,0.06)",
+          }}
+          className="flex-row items-center justify-between"
+        >
           <Pressable
             onPress={() => router.back()}
-            className="flex-row items-center gap-1 py-1 pr-2"
+            className="h-10 flex-row items-center gap-1 pr-2"
           >
-            <ChevronLeft size={18} color="#334155" />
+            <ChevronLeft size={18} color={isDark ? "#d6d3d1" : "#334155"} />
             <Text className="text-[14px] font-medium text-foreground">Back</Text>
           </Pressable>
           {doc && (
@@ -200,22 +222,25 @@ export default function ReviewScreen() {
                   await Clipboard.setStringAsync(draftToMarkdown(doc));
                   Toast.show({ type: "success", text1: "Copied draft" });
                 }}
-                className="h-9 w-9 items-center justify-center rounded-xl border border-border bg-card"
+                style={panel}
+                className="h-10 w-10 items-center justify-center rounded-xl"
               >
-                <Copy size={15} color="#334155" />
+                <Copy size={15} color={isDark ? "#d6d3d1" : "#334155"} />
               </Pressable>
               <Pressable
                 onPress={() => Share.share({ message: draftToMarkdown(doc) })}
-                className="h-9 w-9 items-center justify-center rounded-xl border border-border bg-card"
+                style={panel}
+                className="h-10 w-10 items-center justify-center rounded-xl"
               >
-                <Share2 size={15} color="#334155" />
+                <Share2 size={15} color={isDark ? "#d6d3d1" : "#334155"} />
               </Pressable>
               <Pressable
                 onPress={async () => {
                   await Clipboard.setStringAsync(draftToSlack(doc));
                   Toast.show({ type: "success", text1: "Copied for Slack" });
                 }}
-                className="h-9 w-9 items-center justify-center rounded-xl border border-border bg-card"
+                style={panel}
+                className="h-10 w-10 items-center justify-center rounded-xl"
               >
                 <MessageSquare size={15} color="#ea580c" />
               </Pressable>
@@ -228,7 +253,8 @@ export default function ReviewScreen() {
                   ).catch(() => {});
                   Toast.show({ type: "success", text1: "Email snippet ready" });
                 }}
-                className="h-9 w-9 items-center justify-center rounded-xl border border-border bg-card"
+                style={panel}
+                className="h-10 w-10 items-center justify-center rounded-xl"
               >
                 <Mail size={15} color="#ea580c" />
               </Pressable>
@@ -237,13 +263,18 @@ export default function ReviewScreen() {
         </View>
 
         <ScrollView
-          contentContainerStyle={{ padding: 20, gap: 14, paddingBottom: 40 }}
+          contentContainerStyle={{
+            paddingHorizontal: 16,
+            paddingTop: 16,
+            gap: 16,
+            paddingBottom: Math.max(insets.bottom, 16) + 32,
+          }}
           keyboardShouldPersistTaps="handled"
         >
           {!doc ? (
             <View
-              style={CARD_SHADOW}
-              className="gap-4 rounded-2xl border border-border bg-card p-5"
+              style={elevated}
+              className="gap-4 rounded-3xl p-6"
             >
               <View>
                 <Text className="text-[22px] font-serif text-foreground">
@@ -329,8 +360,8 @@ export default function ReviewScreen() {
               {doc.sections.map((s) => (
                 <View
                   key={s.id}
-                  style={CARD_SHADOW}
-                  className="rounded-2xl border border-border bg-card p-4"
+                  style={panel}
+                  className="rounded-3xl p-4"
                 >
                   <View className="mb-2 flex-row items-center justify-between">
                     <Text className="text-[16px] font-serif text-foreground">
@@ -385,6 +416,6 @@ export default function ReviewScreen() {
           )}
         </ScrollView>
       </KeyboardAvoidingView>
-    </SafeAreaView>
+    </View>
   );
 }

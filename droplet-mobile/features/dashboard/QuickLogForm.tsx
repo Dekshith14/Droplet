@@ -7,6 +7,12 @@ import { CATEGORIES, type CategoryValue } from "@/lib/categories";
 import Toast from "react-native-toast-message";
 import { Check } from "lucide-react-native";
 import { CategoryIcon } from "@/components/ui";
+import { buildFallbackEntryMeta } from "@/lib/dropletMeta";
+import {
+  isNetworkError,
+  persistQuerySnapshotNow,
+  queueOfflineEntry,
+} from "@/lib/offlineCache";
 
 interface Props {
   onSaved?: () => void;
@@ -26,24 +32,62 @@ export default function QuickLogForm({ onSaved, initialText = "" }: Props) {
 
   const mut = useMutation({
     mutationFn: async () => {
-      const { error } = await supabase.from("entries").insert({
+      const entryDate = new Date().toISOString().slice(0, 10);
+      const trimmed = content.trim();
+      try {
+        const { error } = await supabase.from("entries").insert({
+          user_id: user!.id,
+          content: trimmed,
+          category,
+          entry_date: entryDate,
+        });
+        if (error) {
+          if (!isNetworkError(error)) throw error;
+        } else {
+          return { offline: false };
+        }
+      } catch (e) {
+        if (!isNetworkError(e)) throw e;
+      }
+
+      const queued = await queueOfflineEntry({
         user_id: user!.id,
-        content: content.trim(),
+        content: trimmed,
         category,
-        entry_date: new Date().toISOString().slice(0, 10),
+        entry_date: entryDate,
+        meta: { ...buildFallbackEntryMeta(trimmed, category), source: "text" },
       });
-      if (error) throw error;
+      const optimistic = {
+        id: queued.localId,
+        user_id: queued.user_id,
+        content: queued.content,
+        category: queued.category,
+        entry_date: queued.entry_date,
+        created_at: queued.created_at,
+        updated_at: queued.created_at,
+      };
+      qc.setQueryData<any[]>(["entries", user?.id], (prev) =>
+        prev ? [optimistic, ...prev] : [optimistic]
+      );
+      await persistQuerySnapshotNow(qc);
+      return { offline: true };
     },
-    onSuccess: () => {
+    onSuccess: (res) => {
       setContent("");
       setJustSaved(true);
       setTimeout(() => setJustSaved(false), 1500);
-      qc.invalidateQueries({ queryKey: ["entries"] });
-      qc.invalidateQueries({ queryKey: ["entries-today"] });
-      qc.invalidateQueries({ queryKey: ["entries-recent"] });
-      qc.invalidateQueries({ queryKey: ["entries-week"] });
-      qc.invalidateQueries({ queryKey: ["streak"] });
-      Toast.show({ type: "success", text1: "Entry saved" });
+      if (!res?.offline) {
+        qc.invalidateQueries({ queryKey: ["entries"] });
+        qc.invalidateQueries({ queryKey: ["entries-today"] });
+        qc.invalidateQueries({ queryKey: ["entries-recent"] });
+        qc.invalidateQueries({ queryKey: ["entries-week"] });
+        qc.invalidateQueries({ queryKey: ["streak"] });
+      }
+      Toast.show({
+        type: "success",
+        text1: res?.offline ? "Saved offline" : "Entry saved",
+        text2: res?.offline ? "Will sync automatically when back online." : undefined,
+      });
       onSaved?.();
     },
     onError: (e: any) =>

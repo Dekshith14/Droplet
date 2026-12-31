@@ -1,61 +1,81 @@
 import { View, Text, ScrollView, Pressable } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { ChevronLeft, ChevronRight, FolderOpen } from "lucide-react-native";
 import { DRAFT_FORMATS } from "@/lib/dropletMeta";
-import { CARD_SHADOW } from "@/components/ui";
+import { AmbientHeroGlow, useGlassStyles } from "@/components/ui";
 
 export default function DraftsScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const { isDark, panel } = useGlassStyles();
 
   return (
-    <SafeAreaView className="flex-1 bg-background" edges={["top", "bottom"]}>
-      <View className="flex-row items-center justify-between border-b border-border px-5 py-3.5">
+    <View className="flex-1 bg-background">
+      <AmbientHeroGlow height={280} />
+      <View
+        style={{
+          paddingTop: insets.top + 8,
+          paddingHorizontal: 16,
+          paddingBottom: 16,
+          borderBottomWidth: 1,
+          borderBottomColor: isDark
+            ? "rgba(255, 255, 255, 0.08)"
+            : "rgba(28, 25, 23, 0.06)",
+        }}
+        className="flex-row items-center justify-between"
+      >
         <Pressable
           onPress={() => router.back()}
           hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-          className="flex-row items-center gap-1 py-1 pr-2"
+          className="h-10 flex-row items-center gap-1 pr-2"
         >
           <ChevronLeft size={18} color="#64748b" />
           <Text className="text-[14px] font-medium text-foreground">Back</Text>
         </Pressable>
         <Pressable
           onPress={() => router.push("/review?view=saved" as any)}
-          className="flex-row items-center gap-1.5 rounded-xl border border-border bg-card px-3 py-1.5 active:bg-muted"
+          style={panel}
+          className="h-10 flex-row items-center gap-2 rounded-xl px-4 active:opacity-80"
         >
-          <FolderOpen size={14} color="#64748b" />
+          <FolderOpen size={14} color={isDark ? "#d6d3d1" : "#64748b"} />
           <Text className="text-[13px] font-medium text-foreground">Saved</Text>
         </Pressable>
       </View>
 
-      <ScrollView contentContainerStyle={{ padding: 20 }}>
-        <View className="mb-5">
-          <Text className="text-[26px] font-serif text-foreground">
+      <ScrollView
+        contentContainerStyle={{
+          paddingHorizontal: 16,
+          paddingTop: 16,
+          paddingBottom: Math.max(insets.bottom, 16) + 16,
+        }}
+      >
+        <View className="mb-6">
+          <Text className="text-[28px] font-serif leading-tight text-foreground">
             Prepare a draft
           </Text>
-          <Text className="mt-1 text-[13px] text-muted-foreground">
+          <Text className="mt-1 text-[14px] text-muted-foreground">
             Choose a format to generate an editable draft from your entries.
           </Text>
         </View>
 
-        {/* Quiet grouped format list — zero repeated colored icon tiles */}
         <View
-          style={CARD_SHADOW}
-          className="overflow-hidden rounded-2xl border border-border bg-card"
+          style={panel}
+          className="overflow-hidden rounded-3xl"
         >
           {DRAFT_FORMATS.map((f, idx) => (
             <Pressable
               key={f.type}
               onPress={() => router.push(`/review?type=${f.type}` as any)}
-              className={`flex-row items-center gap-3 px-4 py-4 active:bg-muted/50 ${
-                idx < DRAFT_FORMATS.length - 1 ? "border-b border-border/70" : ""
+              className={`flex-row items-center gap-3 p-4 active:bg-muted/50 ${
+                idx < DRAFT_FORMATS.length - 1 ? "border-b border-border/60" : ""
               }`}
             >
               <View className="flex-1">
-                <Text className="text-[15px] font-medium text-foreground">
+                <Text className="text-[16px] font-medium text-foreground">
                   {f.label}
                 </Text>
-                <Text className="mt-0.5 text-[12px] leading-snug text-muted-foreground">
+                <Text className="mt-1 text-[13px] leading-snug text-muted-foreground">
                   {f.description}
                 </Text>
               </View>
@@ -64,6 +84,6 @@ export default function DraftsScreen() {
           ))}
         </View>
       </ScrollView>
-    </SafeAreaView>
+    </View>
   );
 }

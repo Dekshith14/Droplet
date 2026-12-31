@@ -18,6 +18,8 @@ export const Route = createRootRoute({
       { property: "og:description", content: "Log small wins daily. Droplet turns them into review-ready narratives." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
+      { name: "referrer", content: "strict-origin-when-cross-origin" },
+      { httpEquiv: "X-Content-Type-Options", content: "nosniff" },
     ],
     links: [
       { rel: "icon", type: "image/x-icon", href: "/favicon.ico" },

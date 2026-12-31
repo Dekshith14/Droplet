@@ -9,9 +9,10 @@ import { format, parseISO, subDays, isWithinInterval, startOfDay, endOfDay } fro
 import { Calendar, ChevronRight, Clock, Search, X } from "lucide-react-native";
 import { CATEGORIES, categoryLabel } from "@/lib/categories";
 import {
+  AmbientHeroGlow,
   ScreenHeader,
   CategoryIcon,
-  CARD_SHADOW,
+  useGlassStyles,
   useTabScrollPadding,
 } from "@/components/ui";
 
@@ -34,6 +35,7 @@ export default function TimelineScreen() {
   const { user } = useAuth();
   const router = useRouter();
   const scrollBottomPad = useTabScrollPadding();
+  const { isDark, panel } = useGlassStyles();
 
   const [search, setSearch] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("all");
@@ -86,7 +88,8 @@ export default function TimelineScreen() {
     DATE_PRESETS.find((p) => p.days === presetDays)?.label ?? "Filter";
 
   return (
-    <SafeAreaView className="flex-1 bg-background" edges={["top"]}>
+    <View className="flex-1 bg-background">
+      <AmbientHeroGlow height={280} />
       <ScreenHeader
         title="Timeline"
         subtitle={
@@ -97,15 +100,16 @@ export default function TimelineScreen() {
         right={
           <Pressable
             onPress={() => setFilterModalOpen(true)}
-            className={`h-10 flex-row items-center gap-1.5 rounded-xl border px-3.5 active:opacity-80 ${
+            style={presetDays !== null ? undefined : panel}
+            className={`h-10 flex-row items-center gap-2 rounded-xl px-4 active:opacity-80 ${
               presetDays !== null
-                ? "border-primary-border bg-primary-soft"
-                : "border-border bg-card"
+                ? "border border-primary-border bg-primary-soft"
+                : ""
             }`}
           >
             <Calendar
               size={14}
-              color={presetDays !== null ? "#ea580c" : "#334155"}
+              color={presetDays !== null ? "#ea580c" : isDark ? "#d6d3d1" : "#334155"}
               strokeWidth={1.8}
             />
             <Text
@@ -122,23 +126,23 @@ export default function TimelineScreen() {
       <ScrollView
         className="flex-1"
         contentContainerStyle={{
-          paddingHorizontal: 20,
-          paddingTop: 14,
+          paddingHorizontal: 16,
+          paddingTop: 16,
           paddingBottom: scrollBottomPad,
-          gap: 12,
+          gap: 16,
         }}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
         {/* Search */}
-        <View className="flex-row items-center rounded-xl border border-border bg-card px-3.5">
+        <View style={panel} className="flex-row items-center rounded-2xl px-4">
           <Search size={16} color="#64748b" />
           <TextInput
             value={search}
             onChangeText={setSearch}
             placeholder="Search entries..."
-            placeholderTextColor="#64748b"
-            className="h-11 flex-1 px-2.5 text-[14px] text-foreground"
+            placeholderTextColor="#78716c"
+            className="h-12 flex-1 px-3 text-[15px] text-foreground"
           />
           {search ? (
             <Pressable onPress={() => setSearch("")} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
@@ -151,7 +155,7 @@ export default function TimelineScreen() {
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
-          contentContainerStyle={{ gap: 6 }}
+          contentContainerStyle={{ gap: 8 }}
         >
           <Pressable
             onPress={() => setCategoryFilter("all")}
@@ -200,14 +204,17 @@ export default function TimelineScreen() {
         )}
 
         {!isLoading && grouped.length === 0 && (
-          <View className="mt-4 items-center rounded-2xl border border-dashed border-border-strong bg-card px-6 py-12">
-            <View className="mb-3 h-11 w-11 items-center justify-center rounded-xl border border-border bg-muted">
+          <View
+            style={panel}
+            className="mt-2 items-center rounded-3xl px-6 py-12"
+          >
+            <View className="mb-4 h-12 w-12 items-center justify-center rounded-2xl border border-border bg-muted">
               <Clock size={20} color="#64748b" strokeWidth={1.8} />
             </View>
-            <Text className="text-[15px] font-semibold text-foreground">
+            <Text className="text-[16px] font-semibold text-foreground">
               No entries found
             </Text>
-            <Text className="mt-1 text-center text-[13px] text-muted-foreground">
+            <Text className="mt-1 text-center text-[14px] text-muted-foreground">
               Try clearing your filters or log a win from Home.
             </Text>
           </View>
@@ -218,10 +225,10 @@ export default function TimelineScreen() {
           return (
             <View
               key={date}
-              style={CARD_SHADOW}
-              className="overflow-hidden rounded-2xl border border-border bg-card"
+              style={panel}
+              className="overflow-hidden rounded-3xl"
             >
-              <View className="flex-row items-center justify-between border-b border-border/70 bg-muted/40 px-4 py-3">
+              <View className="flex-row items-center justify-between border-b border-border/60 bg-muted/35 px-4 py-3">
                 <View className="flex-row items-center gap-2">
                   <Text className="text-[13px] font-semibold text-foreground">
                     {format(parseISO(date), "EEEE, MMM d")}
@@ -323,6 +330,6 @@ export default function TimelineScreen() {
           </SafeAreaView>
         </Pressable>
       </Modal>
-    </SafeAreaView>
+    </View>
   );
 }

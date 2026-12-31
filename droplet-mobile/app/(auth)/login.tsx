@@ -15,18 +15,20 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
 import Toast from "react-native-toast-message";
 import { Eye, EyeOff } from "lucide-react-native";
-import { BrandLogo, CARD_SHADOW } from "@/components/ui";
+import { AmbientHeroGlow, BrandLogo, getGlassElevatedStyle, getGlassPanelStyle } from "@/components/ui";
+import { useTheme } from "@/lib/theme";
 
 export default function LoginScreen() {
   const router = useRouter();
   const { user } = useAuth();
+  const { isDark } = useTheme();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [show, setShow] = useState(false);
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
-    if (user) router.replace("/(tabs)");
+    if (user) router.replace("/home" as any);
   }, [user, router]);
 
   async function onSubmit() {
@@ -42,11 +44,12 @@ export default function LoginScreen() {
       return;
     }
     Toast.show({ type: "success", text1: "Signed in" });
-    router.replace("/(tabs)");
+    router.replace("/home" as any);
   }
 
   return (
     <SafeAreaView className="flex-1 bg-background" edges={["top", "bottom"]}>
+      <AmbientHeroGlow height={380} />
       <KeyboardAvoidingView
         className="flex-1"
         behavior={Platform.OS === "ios" ? "padding" : "height"}
@@ -63,17 +66,20 @@ export default function LoginScreen() {
         >
           {/* Logo / Wordmark */}
           <View className="mb-8 items-center">
-            <View className="h-16 w-16 items-center justify-center rounded-2xl border border-border bg-card shadow-sm">
+            <View
+              style={getGlassPanelStyle(isDark)}
+              className="h-16 w-16 items-center justify-center rounded-2xl"
+            >
               <BrandLogo size={46} />
             </View>
-            <Text className="mt-3 text-[26px] font-serif text-foreground">
+            <Text className="mt-4 text-[28px] font-serif text-foreground">
               Droplet
             </Text>
           </View>
 
           <View
-            style={CARD_SHADOW}
-            className="w-full max-w-sm rounded-3xl border border-border bg-card p-6"
+            style={getGlassElevatedStyle(isDark)}
+            className="w-full max-w-sm rounded-3xl p-6"
           >
             <Text className="text-[22px] font-serif text-foreground">
               Sign in

@@ -28,7 +28,13 @@ import { useRouter } from "expo-router";
 import Toast from "react-native-toast-message";
 import * as Clipboard from "expo-clipboard";
 import Svg, { Polygon, Line, Circle, Rect, Text as SvgText } from "react-native-svg";
-import { ScreenHeader, CARD_SHADOW, useTabScrollPadding } from "@/components/ui";
+import {
+  AmbientHeroGlow,
+  ScreenHeader,
+  HERO_SHADOW,
+  useGlassStyles,
+  useTabScrollPadding,
+} from "@/components/ui";
 
 const MAX_SCORE = 5;
 
@@ -228,6 +234,7 @@ export default function BehavioursScreen() {
   const qc = useQueryClient();
   const router = useRouter();
   const scrollBottomPad = useTabScrollPadding();
+  const { isDark, panel, elevated } = useGlassStyles();
   const [chartType, setChartType] = useState<"radar" | "bars">("radar");
   const [chartWidth, setChartWidth] = useState(280);
   const [analysis, setAnalysis] = useState<Analysis | null>(null);
@@ -373,16 +380,18 @@ export default function BehavioursScreen() {
     : [];
 
   return (
-    <SafeAreaView className="flex-1 bg-background" edges={["top"]}>
+    <View className="flex-1 bg-background">
+      <AmbientHeroGlow height={280} />
       <ScreenHeader
         title="Patterns"
         subtitle="Last 30 days"
         right={
           <Pressable
             onPress={() => setHistoryOpen(true)}
-            className="h-10 flex-row items-center gap-1.5 rounded-xl border border-border bg-card px-3.5 active:bg-muted"
+            style={panel}
+            className="h-10 flex-row items-center gap-2 rounded-xl px-4 active:opacity-80"
           >
-            <History size={14} color="#44403c" strokeWidth={1.8} />
+            <History size={14} color={isDark ? "#d6d3d1" : "#44403c"} strokeWidth={1.8} />
             <Text className="text-[13px] font-medium text-foreground">
               History
             </Text>
@@ -393,17 +402,17 @@ export default function BehavioursScreen() {
       <ScrollView
         className="flex-1"
         contentContainerStyle={{
-          paddingHorizontal: 20,
+          paddingHorizontal: 16,
           paddingTop: 16,
           paddingBottom: scrollBottomPad,
-          gap: 14,
+          gap: 16,
         }}
         showsVerticalScrollIndicator={false}
       >
         {/* Header action row */}
         <View
-          style={CARD_SHADOW}
-          className="flex-row items-center justify-between gap-3 rounded-2xl border border-border bg-card p-4"
+          style={panel}
+          className="flex-row items-center justify-between gap-4 rounded-3xl p-4"
         >
           <View className="flex-1">
             <Text className="text-[16px] font-semibold text-foreground">
@@ -462,14 +471,14 @@ export default function BehavioursScreen() {
 
         {/* Empty State */}
         {!analysis && !gen.isPending && (
-          <View className="items-center rounded-2xl border border-dashed border-border-strong bg-card px-6 py-12">
-            <View className="mb-3 h-11 w-11 items-center justify-center rounded-xl border border-border bg-muted">
+          <View style={panel} className="items-center rounded-3xl px-6 py-12">
+            <View className="mb-4 h-12 w-12 items-center justify-center rounded-2xl border border-border bg-muted">
               <Activity size={20} color="#6b655e" strokeWidth={1.8} />
             </View>
-            <Text className="text-[15px] font-semibold text-foreground">
+            <Text className="text-[16px] font-semibold text-foreground">
               No analysis yet
             </Text>
-            <Text className="mt-1 text-center text-[13px] text-muted-foreground">
+            <Text className="mt-1 text-center text-[14px] text-muted-foreground">
               Tap Generate to surface behaviours and evidence from your entries.
             </Text>
           </View>
@@ -479,15 +488,15 @@ export default function BehavioursScreen() {
         {analysis && !gen.isPending && (
           <>
             {/* Compact Stat Row */}
-            <View className="flex-row gap-2.5">
+            <View className="flex-row gap-3">
               {[
                 { label: "Entries", value: String(analysis.total_entries) },
                 { label: "Behaviours", value: String(observed.length) },
               ].map((s) => (
                 <View
                   key={s.label}
-                  style={CARD_SHADOW}
-                  className="flex-1 rounded-2xl border border-border bg-card p-3.5"
+                  style={panel}
+                  className="flex-1 rounded-2xl p-4"
                 >
                   <Text className="text-[12px] text-muted-foreground">
                     {s.label}
@@ -502,8 +511,8 @@ export default function BehavioursScreen() {
               ))}
               <Pressable
                 onPress={() => setSignalsInfoOpen((v) => !v)}
-                style={CARD_SHADOW}
-                className="flex-1 rounded-2xl border border-border bg-card p-3.5"
+                style={panel}
+                className="flex-1 rounded-2xl p-4"
               >
                 <View className="flex-row items-center gap-1">
                   <Text className="text-[12px] text-muted-foreground">
@@ -529,8 +538,8 @@ export default function BehavioursScreen() {
 
             {/* Behaviour Map Chart */}
             <View
-              style={CARD_SHADOW}
-              className="rounded-2xl border border-border bg-card p-5"
+              style={elevated}
+              className="rounded-3xl p-6"
             >
               <View className="mb-4 flex-row items-center justify-between">
                 <Text className="text-[15px] font-semibold text-foreground">
@@ -589,8 +598,8 @@ export default function BehavioursScreen() {
 
             {/* Narrative */}
             <View
-              style={CARD_SHADOW}
-              className="rounded-2xl border border-border bg-card p-5"
+              style={elevated}
+              className="rounded-3xl p-6"
             >
               <Text className="mb-2.5 text-[19px] font-serif text-foreground">
                 Performance narrative
@@ -609,8 +618,8 @@ export default function BehavioursScreen() {
                 {analysis.evidence.map((ev) => (
                   <View
                     key={ev.behaviour}
-                    style={CARD_SHADOW}
-                    className="rounded-2xl border border-border bg-card p-4"
+                    style={panel}
+                    className="rounded-2xl p-4"
                   >
                     <View className="mb-2 flex-row items-center justify-between">
                       <Text className="text-[14px] font-semibold text-foreground">
@@ -659,8 +668,8 @@ export default function BehavioursScreen() {
                 {analysis.opportunities.map((o) => (
                   <View
                     key={o.behaviour}
-                    style={CARD_SHADOW}
-                    className="rounded-2xl border border-border bg-card p-4"
+                    style={panel}
+                    className="rounded-2xl p-4"
                   >
                     <View className="flex-row items-center justify-between gap-2">
                       <Text className="text-[14px] font-semibold text-foreground">
@@ -706,8 +715,8 @@ export default function BehavioursScreen() {
                 {analysis.questions.map((q) => (
                   <View
                     key={q.behaviour}
-                    style={CARD_SHADOW}
-                    className="rounded-2xl border border-border bg-card p-4"
+                    style={panel}
+                    className="rounded-2xl p-4"
                   >
                     <Text className="mb-2 text-[14px] font-semibold text-foreground">
                       {q.behaviour}
@@ -729,8 +738,8 @@ export default function BehavioursScreen() {
 
             {/* Export */}
             <View
-              style={CARD_SHADOW}
-              className="rounded-2xl border border-border bg-card p-4"
+              style={panel}
+              className="rounded-2xl p-4"
             >
               <Text className="text-[14px] font-semibold text-foreground">
                 Export analysis
@@ -793,8 +802,8 @@ export default function BehavioursScreen() {
               past.data!.map((r) => (
                 <View
                   key={r.id}
-                  style={CARD_SHADOW}
-                  className="flex-row items-center gap-3 rounded-2xl border border-border bg-card p-4"
+                  style={panel}
+                  className="flex-row items-center gap-3 rounded-2xl p-4"
                 >
                   <Pressable
                     onPress={() => loadPast(r.generated_text, r.created_at)}
@@ -895,7 +904,7 @@ export default function BehavioursScreen() {
           </SafeAreaView>
         </Pressable>
       </Modal>
-    </SafeAreaView>
+    </View>
   );
 }
 

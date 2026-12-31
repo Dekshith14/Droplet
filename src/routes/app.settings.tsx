@@ -49,7 +49,6 @@ import {
   Archive,
   Pencil,
   Ban,
-  Bell,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -57,19 +56,12 @@ import {
   DEFAULT_BEHAVIOURS,
   TARGET_STATUS_META,
   type TargetStatus,
-  type GoalReminderSchedule,
   loadArchivedBehaviours,
   loadTargetStatuses,
   saveTargetStatus,
   toggleArchivedBehaviour,
-  getGoalReminders,
-  saveGoalReminder,
-  removeGoalReminder,
+  clearAllGoalMeta,
 } from "@/lib/dropletMeta";
-import {
-  requestWebNotificationPermission,
-  sendTestWebNotification,
-} from "@/lib/notifications";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -107,7 +99,7 @@ function SettingsPage() {
     <div className="space-y-6">
       <h1 className="font-serif text-3xl font-bold sm:text-4xl">Settings</h1>
 
-      <div className="-mx-4 flex gap-1 overflow-x-auto px-4 pb-1 sm:mx-0 sm:justify-center sm:px-0">
+      <div className="no-scrollbar -mx-4 flex gap-1 overflow-x-auto px-4 pb-1 sm:mx-0 sm:justify-center sm:px-0">
         <div className="inline-flex rounded-full bg-card/60 p-1 shadow-soft">
           {TABS.map(t => (
             <button
@@ -159,9 +151,6 @@ function TargetsTab() {
   const [timeframe, setTimeframe] = useState("");
   const [editingTarget, setEditingTarget] = useState<any | null>(null);
   const [statuses, setStatuses] = useState<Record<string, TargetStatus>>(() => loadTargetStatuses());
-  const [reminders, setReminders] = useState<Record<string, GoalReminderSchedule>>(() => getGoalReminders());
-  const [reminderEnabled, setReminderEnabled] = useState(true);
-  const [reminderTime, setReminderTime] = useState("19:00");
 
   function setStatus(id: string, status: TargetStatus) {
     saveTargetStatus(id, status);
@@ -185,12 +174,10 @@ function TargetsTab() {
 
   const reset = () => {
     setTitle(""); setDescription(""); setTimeframe(""); setType("annual_goal"); setMode("type");
-    setReminderEnabled(true); setReminderTime("19:00");
   };
 
   const add = useMutation({
     mutationFn: async () => {
-      let targetId = editingTarget?.id as string | undefined;
       if (editingTarget) {
         const { error } = await supabase
           .from("targets")
@@ -203,7 +190,7 @@ function TargetsTab() {
           .eq("id", editingTarget.id);
         if (error) throw error;
       } else {
-        const { data: inserted, error } = await supabase
+        const { error } = await supabase
           .from("targets")
           .insert({
             user_id: user!.id,
@@ -211,24 +198,8 @@ function TargetsTab() {
             title: title.trim(),
             description: description.trim() || null,
             timeframe: timeframe.trim() || null,
-          })
-          .select("id")
-          .single();
+          });
         if (error) throw error;
-        targetId = inserted?.id;
-      }
-      if (targetId) {
-        const cleanTime = /^\d{2}:\d{2}$/.test(reminderTime.trim()) ? reminderTime.trim() : "19:00";
-        const schedule: GoalReminderSchedule = {
-          goalId: targetId,
-          title: title.trim(),
-          time: cleanTime,
-          enabled: reminderEnabled,
-        };
-        setReminders(saveGoalReminder(schedule));
-        if (reminderEnabled) {
-          await requestWebNotificationPermission();
-        }
       }
     },
     onSuccess: () => {
@@ -245,7 +216,6 @@ function TargetsTab() {
     mutationFn: async (id: string) => {
       const { error } = await supabase.from("targets").delete().eq("id", id);
       if (error) throw error;
-      setReminders(removeGoalReminder(id));
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["targets"] });
@@ -349,30 +319,6 @@ function TargetsTab() {
                 />
               </div>
 
-              <div className="rounded-xl border border-border bg-muted/30 p-3.5 space-y-2.5">
-                <div className="flex items-center justify-between gap-3">
-                  <div>
-                    <p className="text-sm font-medium">Daily goal reminder</p>
-                    <p className="text-xs text-muted-foreground">
-                      Alerts 10m, 5m, 2m, 1m before & at start time
-                    </p>
-                  </div>
-                  <Switch checked={reminderEnabled} onCheckedChange={setReminderEnabled} />
-                </div>
-                {reminderEnabled && (
-                  <div className="flex items-center gap-2 pt-1">
-                    <Label htmlFor="rem-time" className="text-xs text-muted-foreground">Time</Label>
-                    <Input
-                      id="rem-time"
-                      type="time"
-                      value={reminderTime}
-                      onChange={e => setReminderTime(e.target.value)}
-                      className="w-32 h-9 tabular-nums"
-                    />
-                  </div>
-                )}
-              </div>
-
               <DialogFooter>
                 <Button type="button" variant="outline" onClick={() => setOpen(false)} className="rounded-full">
                   Cancel
@@ -438,9 +384,6 @@ function TargetsTab() {
                       setType(t.type);
                       setDescription(t.description ?? "");
                       setTimeframe(t.timeframe ?? "");
-                      const rem = reminders[t.id];
-                      setReminderEnabled(rem ? rem.enabled : false);
-                      setReminderTime(rem?.time ?? "19:00");
                       setOpen(true);
                     }}
                   >
@@ -962,37 +905,6 @@ function PreferencesTab() {
       </div>
 
       <div className="rounded-2xl border border-border bg-card p-5 shadow-soft">
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <p className="font-serif text-lg font-bold">Weekly Recap Reminder</p>
-            <p className="text-sm text-muted-foreground">Get reminded to generate your weekly recap</p>
-          </div>
-          <Switch
-            checked={profile.recap_reminder_enabled}
-            onCheckedChange={(v) => update.mutate({ recap_reminder_enabled: v })}
-          />
-        </div>
-        {profile.recap_reminder_enabled && (
-          <div className="mt-4 flex flex-wrap items-center gap-2 text-sm">
-            <span className="text-muted-foreground">Remind me on</span>
-            <Select value={profile.recap_reminder_day} onValueChange={(v) => update.mutate({ recap_reminder_day: v })}>
-              <SelectTrigger className="w-32"><SelectValue /></SelectTrigger>
-              <SelectContent>
-                {DAYS.map(d => <SelectItem key={d} value={d}>{d[0].toUpperCase() + d.slice(1)}</SelectItem>)}
-              </SelectContent>
-            </Select>
-            <span className="text-muted-foreground">at</span>
-            <Select value={profile.recap_reminder_time} onValueChange={(v) => update.mutate({ recap_reminder_time: v })}>
-              <SelectTrigger className="w-28"><SelectValue>{formatTime(profile.recap_reminder_time)}</SelectValue></SelectTrigger>
-              <SelectContent>
-                {TIMES.map(t => <SelectItem key={t} value={t}>{formatTime(t)}</SelectItem>)}
-              </SelectContent>
-            </Select>
-          </div>
-        )}
-      </div>
-
-      <div className="rounded-2xl border border-border bg-card p-5 shadow-soft">
         <div className="flex items-center justify-between">
           <div>
             <p className="font-serif text-lg font-bold">Appearance</p>
@@ -1000,27 +912,6 @@ function PreferencesTab() {
           </div>
           <Button variant="outline" size="sm" onClick={toggle} className="rounded-full">
             {theme === "dark" ? <><Sun className="mr-1 h-4 w-4" /> Light</> : <><Moon className="mr-1 h-4 w-4" /> Dark</>}
-          </Button>
-        </div>
-      </div>
-
-      <div className="rounded-2xl border border-border bg-card p-5 shadow-soft">
-        <div className="flex items-center justify-between gap-3">
-          <div>
-            <p className="font-serif text-lg font-bold">Goal notifications</p>
-            <p className="text-sm text-muted-foreground">Test browser reminders for your scheduled goals.</p>
-          </div>
-          <Button
-            variant="outline"
-            size="sm"
-            className="rounded-full"
-            onClick={async () => {
-              const ok = await sendTestWebNotification();
-              if (ok) toast.success("Test notification triggered");
-              else toast.error("Enable notifications in your browser settings");
-            }}
-          >
-            <Bell className="mr-1.5 h-3.5 w-3.5" /> Test notification
           </Button>
         </div>
       </div>
@@ -1084,7 +975,9 @@ function ProfileTab() {
       supabase.from("targets").delete().eq("user_id", user.id),
       supabase.from("behaviours").delete().eq("user_id", user.id),
       supabase.from("teams").delete().eq("owner_id", user.id),
+      supabase.from("profiles").delete().eq("user_id", user.id),
     ]);
+    clearAllGoalMeta();
     toast.success("Your data has been removed");
   };
 

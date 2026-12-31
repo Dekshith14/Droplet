@@ -1,3 +1,5 @@
+import { supabase } from "@/integrations/supabase/client";
+
 export type TargetStatus = "active" | "completed" | "archived" | "cancelled";
 
 export type DraftType =
@@ -424,6 +426,53 @@ export function getGoalReminders(): Record<string, GoalReminderSchedule> {
   }
 }
 
+function backupGoalMetaToCloud(patch: Record<string, any>) {
+  supabase.auth.updateUser({ data: patch }).catch(() => {});
+}
+
+export function hydrateGoalMetaFromUser(
+  userMeta: Record<string, any> | undefined | null
+): {
+  reminders: Record<string, GoalReminderSchedule>;
+  checkins: GoalCheckinsMap;
+  freezes: string[];
+} {
+  const localRem = getGoalReminders();
+  const localChk = getGoalCheckins();
+  const localFrz = getGoalFreezes();
+
+  let reminders = localRem;
+  if (userMeta?.goal_reminders && typeof userMeta.goal_reminders === "object") {
+    reminders = { ...userMeta.goal_reminders, ...localRem };
+    if (typeof window !== "undefined") {
+      localStorage.setItem(GOAL_REMINDERS_KEY, JSON.stringify(reminders));
+    }
+  }
+
+  let checkins = localChk;
+  if (userMeta?.goal_checkins && typeof userMeta.goal_checkins === "object") {
+    const merged: GoalCheckinsMap = { ...userMeta.goal_checkins };
+    for (const [k, v] of Object.entries(localChk)) {
+      const existing = Array.isArray(merged[k]) ? merged[k] : [];
+      merged[k] = Array.from(new Set([...existing, ...(Array.isArray(v) ? v : [])]));
+    }
+    checkins = merged;
+    if (typeof window !== "undefined") {
+      localStorage.setItem(GOAL_CHECKINS_KEY, JSON.stringify(checkins));
+    }
+  }
+
+  let freezes = localFrz;
+  if (Array.isArray(userMeta?.goal_freezes)) {
+    freezes = Array.from(new Set([...userMeta.goal_freezes, ...localFrz]));
+    if (typeof window !== "undefined") {
+      localStorage.setItem(GOAL_FREEZES_KEY, JSON.stringify(freezes));
+    }
+  }
+
+  return { reminders, checkins, freezes };
+}
+
 export function saveGoalReminder(
   reminder: GoalReminderSchedule
 ): Record<string, GoalReminderSchedule> {
@@ -432,6 +481,7 @@ export function saveGoalReminder(
   if (typeof window !== "undefined") {
     localStorage.setItem(GOAL_REMINDERS_KEY, JSON.stringify(all));
   }
+  backupGoalMetaToCloud({ goal_reminders: all });
   return all;
 }
 
@@ -441,6 +491,7 @@ export function removeGoalReminder(goalId: string): Record<string, GoalReminderS
   if (typeof window !== "undefined") {
     localStorage.setItem(GOAL_REMINDERS_KEY, JSON.stringify(all));
   }
+  backupGoalMetaToCloud({ goal_reminders: all });
   return all;
 }
 
@@ -474,10 +525,11 @@ export function toggleGoalCheckin(
   if (typeof window !== "undefined") {
     localStorage.setItem(GOAL_CHECKINS_KEY, JSON.stringify(all));
   }
+  backupGoalMetaToCloud({ goal_checkins: all });
   return all;
 }
 
-export const MAX_FREEZES_PER_MONTH = 2;
+export const MAX_FREEZES_PER_MONTH = 5;
 const GOAL_FREEZES_KEY = "droplet-goal-freezes-v1";
 
 export function getGoalFreezes(): string[] {
@@ -495,6 +547,33 @@ export function getRemainingFreezesForMonth(frozenDates: string[], monthYYYYMM: 
   return Math.max(0, MAX_FREEZES_PER_MONTH - used);
 }
 
+export function calculateGoalStreak(
+  checkins: GoalCheckinsMap,
+  frozenDates: string[] = []
+): number {
+  const frozenSet = new Set(frozenDates);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const isoForOffset = (daysAgo: number) => {
+    const d = new Date();
+    d.setDate(d.getDate() - daysAgo);
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  };
+
+  let streak = 0;
+  for (let i = 0; i < 365; i++) {
+    const iso = isoForOffset(i);
+    const active = (checkins[iso]?.length ?? 0) > 0 || frozenSet.has(iso);
+    if (active) {
+      streak++;
+    } else if (i === 0) {
+      continue;
+    } else {
+      break;
+    }
+  }
+  return streak;
+}
+
 export function toggleGoalFreeze(
   dateISO: string
 ): { dates: string[]; added: boolean; limitReached?: boolean } {
@@ -505,6 +584,7 @@ export function toggleGoalFreeze(
     if (typeof window !== "undefined") {
       localStorage.setItem(GOAL_FREEZES_KEY, JSON.stringify(next));
     }
+    backupGoalMetaToCloud({ goal_freezes: next });
     return { dates: next, added: false };
   }
   const monthPrefix = dateISO.slice(0, 7);
@@ -515,5 +595,26 @@ export function toggleGoalFreeze(
   if (typeof window !== "undefined") {
     localStorage.setItem(GOAL_FREEZES_KEY, JSON.stringify(next));
   }
+  backupGoalMetaToCloud({ goal_freezes: next });
   return { dates: next, added: true };
+}
+
+export function clearAllGoalMeta(): void {
+  if (typeof window !== "undefined") {
+    for (const k of [
+      GOAL_REMINDERS_KEY,
+      GOAL_CHECKINS_KEY,
+      GOAL_FREEZES_KEY,
+      TARGET_STATUS_KEY,
+      BEHAVIOUR_ARCHIVED_KEY,
+      SAVED_DRAFTS_KEY,
+    ]) {
+      localStorage.removeItem(k);
+    }
+  }
+  backupGoalMetaToCloud({
+    goal_reminders: {},
+    goal_checkins: {},
+    goal_freezes: [],
+  });
 }

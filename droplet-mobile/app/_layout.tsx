@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { View, Text } from "react-native";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { View, Text, AppState } from "react-native";
 import "../global.css";
 import { Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
@@ -8,73 +8,147 @@ import Animated, {
   useAnimatedStyle,
   useSharedValue,
   withDelay,
+  withSequence,
   withTiming,
 } from "react-native-reanimated";
 import { BrandLogo } from "@/components/ui";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/react-query";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import Toast, { BaseToast, ErrorToast } from "react-native-toast-message";
-import { AuthProvider } from "@/lib/auth";
+import { AuthProvider, useAuth } from "@/lib/auth";
 import { ThemeProvider, useTheme } from "@/lib/theme";
 import { StatusBar } from "expo-status-bar";
-import { getGoalReminders } from "@/lib/dropletMeta";
+import { hydrateGoalMetaFromUser } from "@/lib/dropletMeta";
 import { syncAllGoalReminders } from "@/lib/notifications";
+import {
+  attachQueryPersistence,
+  flushOfflineEntries,
+  hydrateQueryCache,
+  syncNativeDoneDatesToCheckins,
+} from "@/lib/offlineCache";
 
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
       staleTime: 1000 * 60 * 5, // 5 minutes
+      gcTime: 1000 * 60 * 60 * 24 * 30, // Keep cached data across offline periods (30 days)
+      networkMode: "offlineFirst",
       retry: 1,
+    },
+    mutations: {
+      networkMode: "offlineFirst",
     },
   },
 });
+
+attachQueryPersistence(queryClient);
+const cacheHydrationPromise = hydrateQueryCache(queryClient);
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
 function LaunchIntro({ onDone }: { onDone: () => void }) {
   const { isDark } = useTheme();
-  const logoScale = useSharedValue(0.84);
+  const onDoneRef = useRef(onDone);
+  onDoneRef.current = onDone;
+
+  const logoScale = useSharedValue(0.72);
   const logoOpacity = useSharedValue(0);
+  const logoY = useSharedValue(18);
+  const logoTilt = useSharedValue(-4);
+  const ring1Scale = useSharedValue(0.6);
+  const ring1Opacity = useSharedValue(0);
+  const ring2Scale = useSharedValue(0.6);
+  const ring2Opacity = useSharedValue(0);
   const textOpacity = useSharedValue(0);
-  const textY = useSharedValue(8);
+  const textY = useSharedValue(10);
+  const barScaleX = useSharedValue(0);
   const overlayOpacity = useSharedValue(1);
+  const overlayScale = useSharedValue(1);
 
   useEffect(() => {
-    SplashScreen.hideAsync().catch(() => {});
-    logoOpacity.value = withTiming(1, { duration: 280, easing: Easing.out(Easing.cubic) });
-    logoScale.value = withTiming(1, { duration: 420, easing: Easing.out(Easing.cubic) });
-    textOpacity.value = withDelay(
-      140,
-      withTiming(1, { duration: 300, easing: Easing.out(Easing.cubic) })
+    const easeOut = Easing.out(Easing.cubic);
+    const easeInOut = Easing.inOut(Easing.cubic);
+
+    logoOpacity.value = withTiming(1, { duration: 320, easing: easeOut });
+    logoY.value = withSequence(
+      withTiming(-4, { duration: 420, easing: easeOut }),
+      withTiming(0, { duration: 220, easing: easeInOut })
     );
-    textY.value = withDelay(
-      140,
-      withTiming(0, { duration: 300, easing: Easing.out(Easing.cubic) })
+    logoScale.value = withSequence(
+      withTiming(1.06, { duration: 420, easing: easeOut }),
+      withTiming(1, { duration: 240, easing: easeInOut })
     );
-    overlayOpacity.value = withDelay(
-      760,
-      withTiming(0, { duration: 260, easing: Easing.inOut(Easing.cubic) })
+    logoTilt.value = withSequence(
+      withTiming(2.5, { duration: 380, easing: easeOut }),
+      withTiming(0, { duration: 280, easing: easeInOut })
     );
-    const timer = setTimeout(onDone, 1040);
+
+    ring1Opacity.value = withDelay(
+      80,
+      withSequence(
+        withTiming(0.55, { duration: 200, easing: easeOut }),
+        withTiming(0, { duration: 700, easing: easeOut })
+      )
+    );
+    ring1Scale.value = withDelay(80, withTiming(1.9, { duration: 900, easing: easeOut }));
+
+    ring2Opacity.value = withDelay(
+      260,
+      withSequence(
+        withTiming(0.38, { duration: 200, easing: easeOut }),
+        withTiming(0, { duration: 720, easing: easeOut })
+      )
+    );
+    ring2Scale.value = withDelay(260, withTiming(2.3, { duration: 920, easing: easeOut }));
+
+    textOpacity.value = withDelay(200, withTiming(1, { duration: 340, easing: easeOut }));
+    textY.value = withDelay(200, withTiming(0, { duration: 340, easing: easeOut }));
+    barScaleX.value = withDelay(320, withTiming(1, { duration: 540, easing: easeOut }));
+
+    overlayOpacity.value = withDelay(1160, withTiming(0, { duration: 320, easing: easeInOut }));
+    overlayScale.value = withDelay(1160, withTiming(1.04, { duration: 320, easing: easeInOut }));
+
+    const timer = setTimeout(() => onDoneRef.current(), 1500);
     return () => clearTimeout(timer);
-  }, [logoOpacity, logoScale, textOpacity, textY, overlayOpacity, onDone]);
+    // Run intro once on mount; never reset timer if parent re-renders
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const containerStyle = useAnimatedStyle(() => ({
     opacity: overlayOpacity.value,
+    transform: [{ scale: overlayScale.value }],
   }));
   const logoStyle = useAnimatedStyle(() => ({
     opacity: logoOpacity.value,
-    transform: [{ scale: logoScale.value }],
+    transform: [
+      { translateY: logoY.value },
+      { scale: logoScale.value },
+      { rotate: `${logoTilt.value}deg` },
+    ],
+  }));
+  const ring1Style = useAnimatedStyle(() => ({
+    opacity: ring1Opacity.value,
+    transform: [{ scale: ring1Scale.value }],
+  }));
+  const ring2Style = useAnimatedStyle(() => ({
+    opacity: ring2Opacity.value,
+    transform: [{ scale: ring2Scale.value }],
   }));
   const wordmarkStyle = useAnimatedStyle(() => ({
     opacity: textOpacity.value,
     transform: [{ translateY: textY.value }],
   }));
+  const barStyle = useAnimatedStyle(() => ({
+    transform: [{ scaleX: barScaleX.value }],
+  }));
 
   return (
     <Animated.View
       pointerEvents="none"
+      onLayout={() => {
+        SplashScreen.hideAsync().catch(() => {});
+      }}
       style={[
         containerStyle,
         {
@@ -87,15 +161,55 @@ function LaunchIntro({ onDone }: { onDone: () => void }) {
         },
       ]}
     >
-      <Animated.View style={logoStyle}>
-        <BrandLogo size={84} />
-      </Animated.View>
-      <Animated.View style={[wordmarkStyle, { alignItems: "center", marginTop: 14 }]}>
-        <Text
+      <View style={{ alignItems: "center", justifyContent: "center" }}>
+        {/* Soft sun aura behind logo */}
+        <View
           style={{
-            fontSize: 28,
+            position: "absolute",
+            width: 140,
+            height: 140,
+            borderRadius: 70,
+            backgroundColor: isDark ? "rgba(234, 88, 12, 0.14)" : "rgba(255, 145, 0, 0.12)",
+          }}
+        />
+        <Animated.View
+          style={[
+            ring1Style,
+            {
+              position: "absolute",
+              width: 96,
+              height: 96,
+              borderRadius: 48,
+              borderWidth: 1.5,
+              borderColor: isDark ? "#f97316" : "#ea580c",
+            },
+          ]}
+        />
+        <Animated.View
+          style={[
+            ring2Style,
+            {
+              position: "absolute",
+              width: 96,
+              height: 96,
+              borderRadius: 48,
+              borderWidth: 1.25,
+              borderColor: "#ffc400",
+            },
+          ]}
+        />
+        <Animated.View style={logoStyle}>
+          <BrandLogo size={92} />
+        </Animated.View>
+      </View>
+
+      <Animated.View style={[wordmarkStyle, { alignItems: "center", marginTop: 18 }]}>
+        <Text
+          className="font-serif"
+          style={{
+            fontSize: 32,
             fontWeight: "700",
-            letterSpacing: -0.5,
+            letterSpacing: -0.6,
             color: isDark ? "#fafaf9" : "#1c1917",
           }}
         >
@@ -110,6 +224,28 @@ function LaunchIntro({ onDone }: { onDone: () => void }) {
         >
           Daily wins, compounded
         </Text>
+        <View
+          style={{
+            marginTop: 16,
+            width: 56,
+            height: 3,
+            borderRadius: 999,
+            backgroundColor: isDark ? "#2e2824" : "#f3e8dc",
+            overflow: "hidden",
+          }}
+        >
+          <Animated.View
+            style={[
+              barStyle,
+              {
+                width: "100%",
+                height: "100%",
+                borderRadius: 999,
+                backgroundColor: isDark ? "#f97316" : "#ea580c",
+              },
+            ]}
+          />
+        </View>
       </Animated.View>
     </Animated.View>
   );
@@ -170,12 +306,45 @@ function AppToast() {
 
 function ThemedShell() {
   const { isDark } = useTheme();
+  const { user, refreshOnlineSession } = useAuth();
+  const qc = useQueryClient();
   const [introDone, setIntroDone] = useState(false);
+  const handleIntroDone = useCallback(() => setIntroDone(true), []);
+
   useEffect(() => {
-    getGoalReminders()
-      .then((reminders) => syncAllGoalReminders(reminders))
-      .catch(() => {});
-  }, []);
+    const runForegroundSync = () => {
+      hydrateGoalMetaFromUser(user?.user_metadata)
+        .then(({ reminders }) => syncAllGoalReminders(reminders))
+        .catch(() => {});
+      syncNativeDoneDatesToCheckins()
+        .then((changed) => {
+          if (changed) {
+            qc.invalidateQueries();
+          }
+        })
+        .catch(() => {});
+      if (user?.id) {
+        refreshOnlineSession().catch(() => {});
+        flushOfflineEntries(qc)
+          .then((synced) => {
+            if (synced > 0) {
+              Toast.show({
+                type: "success",
+                text1: `Synced ${synced} offline ${synced === 1 ? "entry" : "entries"}`,
+              });
+            }
+          })
+          .catch(() => {});
+      }
+    };
+    runForegroundSync();
+    const sub = AppState.addEventListener("change", (nextState) => {
+      if (nextState === "active") {
+        runForegroundSync();
+      }
+    });
+    return () => sub.remove();
+  }, [user?.id, qc, refreshOnlineSession]);
   return (
     <View style={{ flex: 1, backgroundColor: isDark ? "#12100e" : "#fffdf9" }}>
       <Stack
@@ -187,12 +356,31 @@ function ThemedShell() {
       />
       <StatusBar style={isDark ? "light" : "dark"} />
       <AppToast />
-      {!introDone && <LaunchIntro onDone={() => setIntroDone(true)} />}
+      {!introDone && <LaunchIntro onDone={handleIntroDone} />}
     </View>
   );
 }
 
 export default function RootLayout() {
+  const [cacheReady, setCacheReady] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    Promise.race([
+      cacheHydrationPromise,
+      new Promise<void>((resolve) => setTimeout(resolve, 250)),
+    ]).finally(() => {
+      if (active) setCacheReady(true);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  if (!cacheReady) {
+    return <View style={{ flex: 1, backgroundColor: "#fffdf9" }} />;
+  }
+
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
