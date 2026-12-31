@@ -1,0 +1,9 @@
+droplet-mobile
+supabase/.temp
+.env
+.env.*
+!.env.example
+dist
+.tanstack
+.output
+.nitro
