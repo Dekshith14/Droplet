@@ -16,22 +16,16 @@ import {
   Dumbbell,
   Timer,
   SlidersHorizontal,
-  Bell,
-  CalendarDays,
   BookOpen,
   Sun,
   Briefcase,
   LayoutGrid,
-  Play,
-  Pause,
-  RotateCcw,
 } from "lucide-react";
 import { format } from "date-fns";
 import { LATEST_RELEASE, LATEST_ANDROID_APK_URL, RELEASES } from "@/lib/releases";
 import { AmbientLightLayer, PublicFooter, PublicHeader } from "@/components/PublicChrome";
 import { AnatomyBody } from "@/components/personal/AnatomyBody";
 import { WaterGlass } from "@/components/personal/WaterGlass";
-import { MUSCLE_LABELS, type MuscleId } from "@/lib/bodyAnatomy";
 
 export const Route = createFileRoute("/")({
   component: Landing,
@@ -228,226 +222,6 @@ function LayeredGlassShowcase() {
   );
 }
 
-function InteractivePersonalPlayground() {
-  const [muscles, setMuscles] = useState<MuscleId[]>(["chest", "deltoids", "quadriceps"]);
-  const [waterMl, setWaterMl] = useState(1500);
-  const [pourSignal, setPourSignal] = useState(0);
-  const [celebrateSignal, setCelebrateSignal] = useState(0);
-  const [focusMins, setFocusMins] = useState<25 | 50 | 90>(25);
-  const [focusActive, setFocusActive] = useState(false);
-
-  function toggleMuscle(m: MuscleId) {
-    setMuscles((prev) => (prev.includes(m) ? prev.filter((x) => x !== m) : [...prev, m]));
-  }
-
-  function addWater(ml: number) {
-    setWaterMl((cur) => {
-      const next = Math.min(2500, cur + ml);
-      if (cur < 2500 && next >= 2500) setCelebrateSignal((c) => c + 1);
-      return next;
-    });
-    setPourSignal((p) => p + 1);
-  }
-
-  const focusCirc = 2 * Math.PI * 44;
-
-  return (
-    <div className="glass-elevated rounded-3xl p-6 sm:p-8 space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/60 pb-5">
-        <div>
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-primary/12 px-3 py-1 type-micro font-semibold text-primary">
-            <Sparkles className="h-3 w-3" /> Personal Space
-          </span>
-          <h3 className="type-h2 mt-3 text-foreground">
-            Interactive Wellness &amp; Life Planner
-          </h3>
-          <p className="mt-1 type-meta text-muted-foreground">
-            Try the widgets below — flip &amp; tap muscles, pour water, or pick a focus timer.
-          </p>
-        </div>
-        <span className="glass-panel rounded-full px-3 py-1 type-micro text-muted-foreground">
-          Try live
-        </span>
-      </div>
-
-      <div className="grid gap-4 sm:grid-cols-3">
-        {/* 1) Interactive Anatomy Body */}
-        <div className="glass-card flex flex-col items-center justify-between rounded-2xl p-4">
-          <div className="flex w-full items-center justify-between mb-2">
-            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-foreground">
-              <Dumbbell className="h-3.5 w-3.5 text-primary" /> Workout Body
-            </span>
-            <span className="text-[11px] font-medium text-primary">{muscles.length} lit</span>
-          </div>
-          <AnatomyBody
-            interactive
-            showToggle
-            activeMuscles={muscles}
-            onToggleMuscle={toggleMuscle}
-            className="h-44 w-24"
-          />
-          <p className="mt-2 text-center text-[11px] text-muted-foreground line-clamp-1">
-            {muscles.length > 0
-              ? muscles.map((m) => MUSCLE_LABELS[m]).join(" · ")
-              : "Tap muscles to target"}
-          </p>
-        </div>
-
-        {/* 2) Interactive Pouring Water Glass */}
-        <div className="glass-card flex flex-col items-center justify-between rounded-2xl p-4">
-          <div className="flex w-full items-center justify-between mb-1">
-            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-foreground">
-              <Droplets className="h-3.5 w-3.5 text-primary" /> Pouring Glass
-            </span>
-            <span className="text-[11px] font-semibold text-primary tabular-nums">
-              {Math.round((waterMl / 2500) * 100)}%
-            </span>
-          </div>
-          <WaterGlass
-            fraction={waterMl / 2500}
-            pourSignal={pourSignal}
-            celebrateSignal={celebrateSignal}
-            onPourClick={() => addWater(250)}
-            className="h-44 w-28"
-            title="Tap to pour +250 ml"
-          />
-          <div className="mt-2 flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => addWater(250)}
-              className="rounded-xl bg-gradient-brand px-2.5 py-1 text-[11px] font-semibold text-primary-foreground tap"
-            >
-              +250 ml
-            </button>
-            <button
-              type="button"
-              onClick={() => addWater(500)}
-              className="rounded-xl border border-border bg-background/70 px-2.5 py-1 text-[11px] font-semibold text-foreground hover:border-primary/40 tap"
-            >
-              +500 ml
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setWaterMl(500);
-                setPourSignal((p) => p + 1);
-              }}
-              aria-label="Reset demo glass"
-              className="flex h-7 w-7 items-center justify-center rounded-xl border border-border bg-background/70 text-muted-foreground hover:text-foreground tap"
-            >
-              <RotateCcw className="h-3 w-3" />
-            </button>
-          </div>
-        </div>
-
-        {/* 3) Focus Pomodoro Dial */}
-        <div className="glass-card flex flex-col items-center justify-between rounded-2xl p-4">
-          <div className="flex w-full items-center justify-between mb-1">
-            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-foreground">
-              <Timer className="h-3.5 w-3.5 text-primary" /> Focus Ring
-            </span>
-            <span className="text-[11px] text-muted-foreground">Pomodoro</span>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => setFocusActive((a) => !a)}
-            className="relative flex h-32 w-32 items-center justify-center tap"
-          >
-            <svg viewBox="0 0 100 100" className="h-full w-full -rotate-90 overflow-visible">
-              <circle cx="50" cy="50" r="44" fill="none" stroke="currentColor" strokeWidth="5" className="text-muted/80" />
-              <circle
-                cx="50"
-                cy="50"
-                r="44"
-                fill="none"
-                stroke="var(--primary)"
-                strokeWidth="5"
-                strokeLinecap="round"
-                strokeDasharray={focusCirc}
-                strokeDashoffset={focusActive ? focusCirc * 0.28 : 0}
-                style={{
-                  filter: "drop-shadow(0 0 8px rgba(234, 88, 12, 0.55))",
-                  transition: "stroke-dashoffset 0.45s ease",
-                }}
-              />
-            </svg>
-            <div className="absolute inset-0 flex flex-col items-center justify-center">
-              <div className="flex items-center gap-1">
-                {focusActive ? (
-                  <Pause className="h-3.5 w-3.5 text-primary" />
-                ) : (
-                  <Play className="h-3.5 w-3.5 fill-primary text-primary" />
-                )}
-                <span className="text-2xl font-bold text-foreground tabular-nums">{focusMins}</span>
-              </div>
-              <span className="text-[10px] font-medium text-primary">
-                {focusActive ? "Running" : "Tap to start"}
-              </span>
-            </div>
-          </button>
-
-          <div className="flex items-center gap-1.5">
-            {([25, 50, 90] as const).map((m) => (
-              <button
-                key={m}
-                type="button"
-                onClick={() => {
-                  setFocusMins(m);
-                  setFocusActive(false);
-                }}
-                className={`rounded-xl px-2.5 py-1 text-[11px] font-semibold tabular-nums transition-colors tap ${
-                  focusMins === m
-                    ? "bg-primary text-primary-foreground"
-                    : "border border-border bg-background/70 text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                {m}
-              </button>
-            ))}
-          </div>
-        </div>
-      </div>
-
-      {/* Additional Personal Planner Capabilities */}
-      <div className="grid gap-3 sm:grid-cols-2">
-        {[
-          {
-            icon: Sparkles,
-            title: "Offline single-sentence NLP capture",
-            desc: 'Type or speak "gym at 8, 500 ml water, call Sam tomorrow" — parsed locally without internet.',
-          },
-          {
-            icon: Flame,
-            title: "Daily goal heatmap, streaks & 5 freezes",
-            desc: "Personal streak consistency graph with 5 monthly grace days & synced Android Home widget.",
-          },
-          {
-            icon: Bell,
-            title: "Multi-stage personal goal reminders",
-            desc: "Alerts at -10m, -5m, -2m, -1m & goal time via native Android AlarmManager + Web notifications.",
-          },
-          {
-            icon: CalendarDays,
-            title: "Week / Month plan, Journal & .ics export",
-            desc: "Aligned 7-day selector, recurring rules, mood journal, and one-click calendar (.ics) + JSON backup.",
-          },
-        ].map(({ icon: Icon, title, desc }) => (
-          <div key={title} className="glass-panel flex items-start gap-3 rounded-2xl p-4">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/12 text-primary">
-              <Icon className="h-4 w-4" />
-            </div>
-            <div>
-              <p className="type-meta font-semibold text-foreground">{title}</p>
-              <p className="mt-0.5 type-micro text-muted-foreground leading-relaxed">{desc}</p>
-            </div>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
-
 function StepCard({ n, title, body }: { n: number; title: string; body: string }) {
   return (
     <div className="glass-panel rounded-2xl p-6 transition-[transform,border-color] duration-200 hover:-translate-y-0.5 hover:border-primary/25">
@@ -537,10 +311,10 @@ function Landing() {
         </div>
       </section>
 
-      {/* Two Workspaces: Interactive Personal Playground + Professional Intelligence */}
+      {/* Two Workspaces: Personal + Professional */}
       <section id="workspaces" className="relative scroll-mt-24 py-24">
         <AmbientLightLayer variant="subtle" />
-        <div className="relative z-10 mx-auto max-w-7xl px-4 sm:px-8 space-y-14">
+        <div className="relative z-10 mx-auto max-w-7xl px-4 sm:px-8 space-y-12">
           <div className="max-w-3xl">
             <p className="type-micro text-primary">Two Focused Workspaces</p>
             <h2 className="type-h1 mt-2 text-foreground">
@@ -552,13 +326,54 @@ function Landing() {
             </p>
           </div>
 
-          {/* Personal Interactive Showcase */}
-          <InteractivePersonalPlayground />
+          {/* Balanced Personal & Professional Feature Cards */}
+          <div className="grid gap-8 lg:grid-cols-2">
+            {/* Personal Space Card */}
+            <div className="glass-elevated rounded-3xl p-6 sm:p-8 space-y-6">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/60 pb-5">
+                <div>
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-primary/12 px-3 py-1 type-micro font-semibold text-primary">
+                    <Sparkles className="h-3 w-3" /> Personal Space
+                  </span>
+                  <h3 className="type-h2 mt-3 text-foreground">
+                    Wellness, habits &amp; life planning in one rhythm
+                  </h3>
+                </div>
+              </div>
 
-          {/* Professional Showcase + Platform Capabilities */}
-          <div className="grid gap-8 lg:grid-cols-12">
+              <div className="grid gap-4 sm:grid-cols-3">
+                {[
+                  { icon: Dumbbell, title: "Workout Body", desc: "Front & back muscle groups" },
+                  { icon: Droplets, title: "Pouring Glass", desc: "2.5 L liquid fill & quick ml" },
+                  { icon: Timer, title: "Focus Ring", desc: "25 / 50 / 90 min Pomodoro" },
+                ].map(({ icon: Icon, title, desc }) => (
+                  <div key={title} className="glass-panel rounded-2xl p-4">
+                    <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-xl bg-primary/12 text-primary">
+                      <Icon className="h-4 w-4" />
+                    </div>
+                    <p className="type-meta font-semibold text-foreground">{title}</p>
+                    <p className="mt-1 type-micro text-muted-foreground">{desc}</p>
+                  </div>
+                ))}
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                {[
+                  "Offline single-sentence NLP capture (voice or text)",
+                  "Daily goal heatmap, streaks & 5 monthly freezes",
+                  "Multi-stage reminders (-10m to 0m) on Web & Android",
+                  "Week / Month planner, Journal & .ics / JSON exports",
+                ].map((item) => (
+                  <div key={item} className="glass-panel flex items-start gap-2.5 rounded-2xl p-3.5 type-micro text-foreground/90">
+                    <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" />
+                    <span className="leading-relaxed">{item}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+
             {/* Professional Space Card */}
-            <div className="glass-elevated rounded-3xl p-6 sm:p-8 lg:col-span-7 space-y-6">
+            <div className="glass-elevated rounded-3xl p-6 sm:p-8 space-y-6">
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/60 pb-5">
                 <div>
                   <span className="inline-flex items-center gap-1.5 rounded-full bg-primary/12 px-3 py-1 type-micro font-semibold text-primary">
@@ -600,9 +415,11 @@ function Landing() {
                 ))}
               </div>
             </div>
+          </div>
 
-            {/* Unified Platform Features Card */}
-            <div className="glass-card rounded-3xl p-6 sm:p-8 lg:col-span-5 flex flex-col justify-between space-y-5">
+          {/* Unified Platform Capabilities Strip */}
+          <div className="glass-card rounded-3xl p-6 sm:p-8 space-y-6">
+            <div className="flex flex-wrap items-center justify-between gap-4">
               <div>
                 <span className="glass-panel inline-flex items-center gap-1.5 rounded-full px-3 py-1 type-micro text-muted-foreground">
                   Across Web &amp; Android
@@ -611,41 +428,41 @@ function Landing() {
                   Arrange every panel your way
                 </h3>
               </div>
+            </div>
 
-              <div className="space-y-3">
-                {[
-                  {
-                    icon: LayoutGrid,
-                    title: "Droplet Homepage + Segmented Switcher",
-                    desc: "Open to Personal or Professional directly, and flip modes in one tap at top-right.",
-                  },
-                  {
-                    icon: SlidersHorizontal,
-                    title: "Drag-and-Drop & Mobile Sizing",
-                    desc: "Reorder widgets & sections, pick 2-Column, 4-Across, or Stacked on Web and Half/Full rows on Android.",
-                  },
-                  {
-                    icon: Sun,
-                    title: "Light & Dark Switcher Everywhere",
-                    desc: "Instant Sunkissed Ivory and Obsidian Dark switching from any workspace screen.",
-                  },
-                  {
-                    icon: BookOpen,
-                    title: "Offline Queue + Supabase Cloud Sync",
-                    desc: "Keep logging with zero connectivity on Android or Web; syncs seamlessly once online.",
-                  },
-                ].map(({ icon: Icon, title, desc }) => (
-                  <div key={title} className="glass-panel flex items-start gap-3 rounded-2xl p-3.5">
-                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-primary/12 text-primary">
-                      <Icon className="h-4 w-4" />
-                    </div>
-                    <div>
-                      <p className="type-meta font-semibold text-foreground">{title}</p>
-                      <p className="mt-0.5 type-micro text-muted-foreground leading-relaxed">{desc}</p>
-                    </div>
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              {[
+                {
+                  icon: LayoutGrid,
+                  title: "Droplet Homepage + Switcher",
+                  desc: "Open Personal or Professional directly, and flip modes in one tap at top-right.",
+                },
+                {
+                  icon: SlidersHorizontal,
+                  title: "Drag-and-Drop & Sizing",
+                  desc: "Reorder widgets cleanly on Web (2-Col, 4-Across, Stacked) and Half/Full rows on Android.",
+                },
+                {
+                  icon: Sun,
+                  title: "Light & Dark Switcher",
+                  desc: "Instant Sunkissed Ivory and Obsidian Dark switching from any workspace screen.",
+                },
+                {
+                  icon: BookOpen,
+                  title: "Offline Queue + Cloud Sync",
+                  desc: "Keep logging with zero connectivity on Android or Web; syncs seamlessly once online.",
+                },
+              ].map(({ icon: Icon, title, desc }) => (
+                <div key={title} className="glass-panel flex items-start gap-3 rounded-2xl p-4">
+                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-primary/12 text-primary">
+                    <Icon className="h-4 w-4" />
                   </div>
-                ))}
-              </div>
+                  <div>
+                    <p className="type-meta font-semibold text-foreground">{title}</p>
+                    <p className="mt-0.5 type-micro text-muted-foreground leading-relaxed">{desc}</p>
+                  </div>
+                </div>
+              ))}
             </div>
           </div>
         </div>
